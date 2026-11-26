@@ -127,6 +127,7 @@
 		3914FAF4215D15E0F594C041 /* ExternalLinkMenuItems.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F5AE5E6C73146DEC86572B9 /* ExternalLinkMenuItems.swift */; };
 		395BE12C377A65BC885122AC /* PhoneVolume.swift in Sources */ = {isa = PBXBuildFile; fileRef = A94186F31DD7E85FAE37BE74 /* PhoneVolume.swift */; };
 		3AA8A7A5BD63DD952BA9CAA1 /* AccountViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5266A9CFDE1A752740F4DD7 /* AccountViewModelTests.swift */; };
+		3B41C05EE61C0E5C327982F7 /* NeosMobilePlayerQueueTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5C2C90C03A120C72F82B1FC /* NeosMobilePlayerQueueTests.swift */; };
 		3BB6A5A294503E02869DBD38 /* TrackListPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4202C12EE7B050402074A2F0 /* TrackListPresentation.swift */; };
 		3BE93C4C25BED1D207E37FE1 /* AmpSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 924329D93DBDBFCA651C23F9 /* AmpSettingsView.swift */; };
 		3C869EA20F4DD90DA95648E5 /* AppState+Playback.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6DDCE5DDE926EB8A74142DB /* AppState+Playback.swift */; };
@@ -879,6 +880,7 @@
 		E24135F4800761E555254404 /* FilterChipRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterChipRow.swift; sourceTree = "<group>"; };
 		E32DD1B7B605BB01ED6DEB90 /* ToastHostsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToastHostsTests.swift; sourceTree = "<group>"; };
 		E3E5BDD3CA08E6FEC1E7AB8F /* DemoCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoCatalog.swift; sourceTree = "<group>"; };
+		E5C2C90C03A120C72F82B1FC /* NeosMobilePlayerQueueTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NeosMobilePlayerQueueTests.swift; sourceTree = "<group>"; };
 		E76D62BA6339652A7346EED4 /* WrapLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WrapLayout.swift; sourceTree = "<group>"; };
 		E7714580541D7A0D10D60A96 /* AmpSettingsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AmpSettingsScreen.swift; sourceTree = "<group>"; };
 		E858C0E7876687E9E6D6ACDD /* ConnectionLoss.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionLoss.swift; sourceTree = "<group>"; };
@@ -1448,6 +1450,7 @@
 				EAC8CF1701B1F96682C3DEDA /* NeosMobileLiveTests.swift */,
 				33F081E2D2574653F8C17F0F /* NeosMobileNavigationTests.swift */,
 				FAF88577016E057D222E8848 /* NeosMobilePlaybackTests.swift */,
+				E5C2C90C03A120C72F82B1FC /* NeosMobilePlayerQueueTests.swift */,
 				B6AE9AB331598F53D2440116 /* NeosMobileSearchTests.swift */,
 				6086E6D74C8E1DF3BD2D4F17 /* NeosMobileSmokeTests.swift */,
 				355F54A83DA80BA8BDFBC759 /* NeosMobileVolumeTests.swift */,
@@ -2195,6 +2198,7 @@
 				7FB4CCBE8BD467907651D5C4 /* NeosMobileLiveTests.swift in Sources */,
 				523891A749C00AC51D9566E9 /* NeosMobileNavigationTests.swift in Sources */,
 				99FF6734B8B051F85F0AE1C0 /* NeosMobilePlaybackTests.swift in Sources */,
+				3B41C05EE61C0E5C327982F7 /* NeosMobilePlayerQueueTests.swift in Sources */,
 				B829ED09488DBA90DE688144 /* NeosMobileSearchTests.swift in Sources */,
 				2EC96FEEA83787CAFD814201 /* NeosMobileSmokeTests.swift in Sources */,
 				6F831CB5F4B724D619274F38 /* NeosMobileVolumeTests.swift in Sources */,

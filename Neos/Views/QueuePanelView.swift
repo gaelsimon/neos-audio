@@ -16,6 +16,8 @@ struct QueuePanelView: View {
     /// Up Next alone, over the player's own colours: the player shows what plays, the library keeps the history.
     var inPlayer = false
 
+    private static let upNextFade = DS.Spacing.xl
+
     @State private var selectedTab: Tab = .queue
     @State private var showClearConfirmation = false
 
@@ -286,6 +288,15 @@ struct QueuePanelView: View {
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
+                // The player's controls have no backing, and a list draws its rows under them.
+                .contentMargins(.bottom, Self.upNextFade, for: .scrollContent)
+                .mask {
+                    VStack(spacing: 0) {
+                        Color.black
+                        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                            .frame(height: Self.upNextFade)
+                    }
+                }
                 .accessibilityIdentifier(AccessibilityID.QueuePanel.upNextSection)
             }
         } else {
