@@ -2695,7 +2695,7 @@
 			repositoryURL = "https://github.com/gaelsimon/swift-heos";
 			requirement = {
 				kind = upToNextMinorVersion;
-				minimumVersion = 0.2.18;
+				minimumVersion = 0.2.19;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
