@@ -2706,8 +2706,8 @@
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/gaelsimon/swift-heos";
 			requirement = {
-				kind = revision;
-				revision = 76369df29cbebde1b8ed21ce0c53f7b5d4a4dc41;
+				kind = upToNextMinorVersion;
+				minimumVersion = 0.2.20;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
