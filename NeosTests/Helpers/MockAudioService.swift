@@ -318,6 +318,26 @@ final class MockAudioService: AudioService, @unchecked Sendable {
         return accountUser
     }
 
+    // MARK: - Selection
+
+    func selectPlayer(pid: Int, host: String) async {
+        calls.append("selectPlayer:\(pid)@\(host)")
+    }
+
+    // MARK: - Receiver zones
+
+    func setZone(_ zone: ReceiverZone, on: Bool) async throws {
+        calls.append("setZone:\(zone):\(on)")
+    }
+
+    func setZone2Volume(_ level: Int) async throws {
+        calls.append("setZone2Volume:\(level)")
+    }
+
+    func setZone2Muted(_ muted: Bool) async throws {
+        calls.append("setZone2Muted:\(muted)")
+    }
+
     // MARK: - Power Control
 
     func powerOn() async throws {

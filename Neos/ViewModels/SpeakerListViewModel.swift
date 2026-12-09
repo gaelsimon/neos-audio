@@ -12,6 +12,8 @@ final class SpeakerListViewModel {
     private let continuousDiscoveryTask = CancellableTaskHandle()
     private let connectTask = CancellableTaskHandle()
     private let powerTask = CancellableTaskHandle()
+    private let selectionTask = CancellableTaskHandle()
+    private let zoneVolumeTask = CancellableTaskHandle()
     private let discoveryTracker = RequestTracker()
     private let localNetwork: LocalNetworkAccess?
 
@@ -31,7 +33,11 @@ final class SpeakerListViewModel {
     }
 
     func selectPlayer(_ player: Player) {
-        state.selectedPlayerID = state.groups.leaderPID(for: player.pid, expanded: state.multiRoomGroupIDs)
+        let pid = state.groups.leaderPID(for: player.pid, expanded: state.multiRoomGroupIDs)
+        guard pid != state.selectedPlayerID else { return }
+        state.selectedPlayerID = pid
+        let host = state.players.first { $0.pid == pid }?.ip ?? player.ip
+        selectionTask.replace(with: Task { await service.selectPlayer(pid: pid, host: host) })
     }
 
     func discover() {
@@ -160,12 +166,55 @@ final class SpeakerListViewModel {
 
     func disconnect() {
         connectTask.cancel()
+        selectionTask.cancel()
         DeviceCache.clear()
         Task {
             await service.disconnect()
             state.connectedDevice = nil
             startContinuousDiscovery()
         }
+    }
+
+    func setZone(_ zone: ReceiverZone, on: Bool) {
+        let before = state.receiverZones
+        switch zone {
+        case .main: state.receiverZones?.mainZoneOn = on
+        case .zone2: state.receiverZones?.zone2On = on
+        }
+        powerTask.replace(with: Task {
+            do {
+                try await service.setZone(zone, on: on)
+            } catch {
+                guard !Task.isCancelled else { return }
+                state.receiverZones = before
+                state.setError(.powerFailed("Zone control failed: \(error.localizedDescription)"))
+            }
+        })
+    }
+
+    func setZone2Volume(_ level: Int) {
+        state.receiverZones?.zone2Volume = level
+        zoneVolumeTask.replace(with: Task {
+            do {
+                try await service.setZone2Volume(level)
+            } catch {
+                guard !Task.isCancelled else { return }
+                state.setError(.powerFailed("Zone 2 volume failed: \(error.localizedDescription)"))
+            }
+        })
+    }
+
+    func setZone2Muted(_ muted: Bool) {
+        state.receiverZones?.zone2Muted = muted
+        zoneVolumeTask.replace(with: Task {
+            do {
+                try await service.setZone2Muted(muted)
+            } catch {
+                guard !Task.isCancelled else { return }
+                state.receiverZones?.zone2Muted = !muted
+                state.setError(.powerFailed("Zone 2 mute failed: \(error.localizedDescription)"))
+            }
+        })
     }
 
     func togglePower() {

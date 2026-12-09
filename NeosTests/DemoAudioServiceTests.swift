@@ -450,6 +450,20 @@ struct DemoAudioServiceTests {
         #expect(state.groupVolumes[den] == 52)
     }
 
+    @Test func aGroupAtTheTopTakesEverySpeakerToTheTop() async throws {
+        try await service.setGroupVolume(gid: den, level: 100)
+        #expect(state.playerVolumes[den] == 100)
+        #expect(state.playerVolumes[bathroom] == 100)
+        #expect(state.groupVolumes[den] == 100)
+    }
+
+    @Test func aSpeakerStoppedAtTheTopLeavesTheRestToTheOthers() async throws {
+        try await service.setGroupVolume(gid: den, level: 90)
+        #expect(state.playerVolumes[den] == 100)
+        #expect(state.playerVolumes[bathroom] == 80)
+        #expect(state.groupVolumes[den] == 90)
+    }
+
     @Test func aSpeakerLevelMovesTheMeanOfItsGroup() async throws {
         try await service.setVolume(pid: den, level: 75)
         #expect(state.groupVolumes[den] == 52)

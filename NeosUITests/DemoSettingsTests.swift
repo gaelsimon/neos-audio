@@ -116,14 +116,14 @@ final class DemoSettingsTests: DemoTestCase {
 
     func testAmpSettingsShowsAllPlayerRows() {
         navigateToAmpSettings()
-        // Demo has 3 players: AVR main zone, AVR Zone 2, Living Room
+        // Demo has 3 players: the receiver, Office, Living Room
         let avrMain = ampSettings.playerRow(1_845_498_270)
-        let avrZone2 = ampSettings.playerRow(1_845_498_271)
+        let office = ampSettings.playerRow(1_845_498_271)
         let home150 = ampSettings.playerRow(927_361_084)
 
         waitForElement(avrMain)
         XCTAssertTrue(avrMain.exists, "AVR main zone row should exist")
-        XCTAssertTrue(avrZone2.exists, "AVR Zone 2 row should exist")
+        XCTAssertTrue(office.exists, "Office row should exist")
         XCTAssertTrue(home150.exists, "Living Room row should exist")
     }
 
@@ -147,19 +147,18 @@ final class DemoSettingsTests: DemoTestCase {
         )
     }
 
-    func testAmpSettingsShowsGroupCreation() {
+    func testASpeakerOutsideAGroupCanBeGrouped() {
         navigateToAmpSettings()
-        // With 3 players, group creation form should be available (requires ≥2)
-        let leaderPicker = ampSettings.leaderPicker
-        waitForElement(leaderPicker)
-        XCTAssertTrue(leaderPicker.exists, "Group leader picker should exist with multiple players")
+        let groupButton = ampSettings.groupButton(927_361_084)
+        waitForElement(groupButton)
+        XCTAssertTrue(groupButton.exists, "Living Room should offer to group it with others")
     }
 
     // MARK: - Player Selection
 
     // Demo PIDs (must match DemoDataProvider in the app target)
     private let avrMainPID = 1_845_498_270
-    private let avrZone2PID = 1_845_498_271
+    private let officePID = 1_845_498_271
     private let home150PID = 927_361_084
 
     func testSelectAVRMainZoneSwitchesSelectedPlayer() {
@@ -185,19 +184,44 @@ final class DemoSettingsTests: DemoTestCase {
         XCTAssertEqual(home150Button.value as? String, "unselected", "Home 150 should now be unselected")
     }
 
-    func testSelectAVRZone2SwitchesSelectedPlayer() {
+    func testSelectOfficeSwitchesSelectedPlayer() {
         navigateToAmpSettings()
-        let zone2Button = ampSettings.playerButton(avrZone2PID, label: "Denon AVR-X2800H - Zone 2")
-        waitForElement(zone2Button)
+        let officeButton = ampSettings.playerButton(officePID, label: "Office")
+        waitForElement(officeButton)
 
-        zone2Button.click()
+        officeButton.click()
 
         let expectation = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "value == %@", "selected"),
-            object: zone2Button
+            object: officeButton
         )
         wait(for: [expectation], timeout: 3)
-        XCTAssertEqual(zone2Button.value as? String, "selected", "Zone 2 should now be selected")
+        XCTAssertEqual(officeButton.value as? String, "selected", "Office should now be selected")
+    }
+
+    func testSelectingTheReceiverShowsItsZones() {
+        navigateToAmpSettings()
+        let avrButton = ampSettings.playerButton(avrMainPID, label: "Denon AVR-X2800H")
+        waitForElement(avrButton)
+        // The class shares one app: start from Living Room, whatever an earlier test chose.
+        ampSettings.playerButton(home150PID, label: "Living Room").click()
+        let zone2Gone = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"),
+            object: ampSettings.zoneControl(AccessibilityID.AmpSettings.zone2Toggle)
+        )
+        wait(for: [zone2Gone], timeout: 3)
+
+        avrButton.click()
+
+        let zone2 = ampSettings.zoneControl(AccessibilityID.AmpSettings.zone2Toggle)
+        waitForElement(zone2)
+        XCTAssertTrue(ampSettings.zoneControl(AccessibilityID.AmpSettings.mainZoneToggle).exists)
+        let volume = app.sliders[AccessibilityID.AmpSettings.zone2Volume]
+        XCTAssertFalse(volume.isEnabled, "Zone 2 volume waits for Zone 2 to be on")
+        zone2.click()
+        let switchedOn = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == 1"), object: zone2)
+        wait(for: [switchedOn], timeout: 3)
+        XCTAssertTrue(volume.isEnabled)
     }
 
     func testReselectHome150AfterSwitching() {
@@ -226,38 +250,56 @@ final class DemoSettingsTests: DemoTestCase {
 
     // MARK: - Group Creation Form
 
-    func testCreateGroupButtonDisabledWithNoMembers() {
+    /// The sheet is closed again after the test: the app is shared by the whole class and a sheet blocks it.
+    private func openGroupEditor(for pid: Int) {
         navigateToAmpSettings()
+        let groupButton = ampSettings.groupButton(pid)
+        waitForElement(groupButton)
+        groupButton.click()
         waitForElement(ampSettings.createGroupButton)
+        addTeardownBlock { [app] in
+            let cancel = app.sheets.buttons["Cancel"].firstMatch
+            if cancel.exists { cancel.click() }
+        }
+    }
+
+    func testCreateGroupButtonDisabledWithNoMembers() {
+        openGroupEditor(for: home150PID)
         XCTAssertFalse(
             ampSettings.createGroupButton.isEnabled,
-            "Create group button should be disabled when no members are toggled"
+            "Group should be disabled while no speaker is switched on"
         )
     }
 
     func testMemberTogglesListEverySpeakerButTheLeader() {
-        navigateToAmpSettings()
-        waitForElement(ampSettings.leaderPicker)
-        // The leader defaults to the playing speaker, Home 150.
+        openGroupEditor(for: home150PID)
         let avrToggle = ampSettings.memberToggle(avrMainPID)
-        let zone2Toggle = ampSettings.memberToggle(avrZone2PID)
+        let officeToggle = ampSettings.memberToggle(officePID)
         let home150Toggle = ampSettings.memberToggle(home150PID)
-        XCTAssertTrue(avrToggle.exists, "AVR main zone should have a member toggle")
-        XCTAssertTrue(zone2Toggle.exists, "Zone 2 should have a member toggle")
+        XCTAssertTrue(avrToggle.exists, "The receiver should have a member toggle")
+        XCTAssertTrue(officeToggle.exists, "Office should have a member toggle")
         XCTAssertFalse(home150Toggle.exists, "The leader should have no member toggle")
     }
 
     func testMemberToggleIsClickable() {
-        navigateToAmpSettings()
+        openGroupEditor(for: home150PID)
         let memberToggle = ampSettings.memberToggle(avrMainPID)
         waitForElement(memberToggle)
 
-        // Toggle on and verify value changes
         memberToggle.click()
         let toggled = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "value == 1"),
             object: memberToggle
         )
         wait(for: [toggled], timeout: 3)
+        XCTAssertTrue(ampSettings.createGroupButton.isEnabled)
+    }
+
+    /// ShadowTD: adding a speaker to a group must keep the ones already in it.
+    func testEditingAGroupStartsWithItsMembersOn() {
+        openGroupEditor(for: 5_003)
+        let bathroom = ampSettings.memberToggle(5_004)
+        waitForElement(bathroom)
+        XCTAssertEqual(bathroom.value as? Int, 1, "Bathroom is in Den's group already")
     }
 }

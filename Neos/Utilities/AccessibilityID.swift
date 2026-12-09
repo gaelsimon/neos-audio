@@ -221,6 +221,11 @@ enum AccessibilityID {
     enum AmpSettings {
         static let view = "ampSettings.view"
         static let powerButton = "ampSettings.powerButton"
+        static let mainZoneToggle = "ampSettings.mainZoneToggle"
+        static let zone2Toggle = "ampSettings.zone2Toggle"
+        static let zone2Volume = "ampSettings.zone2Volume"
+        static let zone2Mute = "ampSettings.zone2Mute"
+        static let connectionMenu = "ampSettings.connectionMenu"
 
         static func playerRow(_ pid: Int) -> String {
             "ampSettings.playerRow.\(pid)"
@@ -232,10 +237,14 @@ enum AccessibilityID {
     enum Group {
         static let manageButton = "group.manageButton"
         static let popover = "group.popover"
-        static let leaderPicker = "group.leaderPicker"
         static let createButton = "group.createButton"
         static let refreshButton = "group.refreshButton"
-        static let emptyState = "group.emptyState"
+        static let editor = "group.editor"
+
+        /// "Group…" on a speaker's row, or "Edit" on the group it leads.
+        static func groupButton(_ pid: Int) -> String {
+            "group.groupButton.\(pid)"
+        }
 
         static func ungroupButton(_ gid: Int) -> String {
             "group.ungroupButton.\(gid)"

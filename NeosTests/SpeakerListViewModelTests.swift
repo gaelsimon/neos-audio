@@ -20,6 +20,75 @@ final class SpeakerListViewModelTests: XCTestCase {
         XCTAssertEqual(state.selectedPlayerID, 42)
     }
 
+    @MainActor
+    func testChoosingASpeakerHandsTheServiceItsAddress() async {
+        let state = AppState()
+        state.players = [Player(pid: 1, name: "Kitchen", ip: "192.0.2.10"), Player(pid: 2, name: "Lounge", ip: "192.0.2.20")]
+        state.selectedPlayerID = 1
+        let mock = MockAudioService()
+        let vm = SpeakerListViewModel(service: mock, state: state)
+
+        vm.selectPlayer(state.players[1])
+
+        await waitUntil { mock.calls.contains("selectPlayer:2@192.0.2.20") }
+        XCTAssertTrue(mock.calls.contains("selectPlayer:2@192.0.2.20"))
+    }
+
+    @MainActor
+    func testChoosingTheSpeakerAlreadyChosenAsksNothing() async {
+        let state = AppState()
+        state.players = [Player(pid: 1, name: "Kitchen", ip: "192.0.2.10")]
+        state.selectedPlayerID = 1
+        let mock = MockAudioService()
+        let vm = SpeakerListViewModel(service: mock, state: state)
+
+        vm.selectPlayer(state.players[0])
+
+        await yieldForTask()
+        XCTAssertFalse(mock.calls.contains { $0.hasPrefix("selectPlayer") })
+    }
+
+    // MARK: - Receiver zones
+
+    @MainActor
+    func testSwitchingZone2ShowsAtOnceAndReachesTheReceiver() async {
+        let state = AppState()
+        state.receiverZones = ReceiverZones(mainZoneOn: false, zone2On: false, zone2Volume: 14)
+        let mock = MockAudioService()
+        let vm = SpeakerListViewModel(service: mock, state: state)
+
+        vm.setZone(.zone2, on: true)
+
+        XCTAssertEqual(state.receiverZones?.zone2On, true)
+        await waitUntil { mock.calls.contains("setZone:zone2:true") }
+    }
+
+    @MainActor
+    func testAZone2VolumeChangeShowsAtOnceAndReachesTheReceiver() async {
+        let state = AppState()
+        state.receiverZones = ReceiverZones(mainZoneOn: false, zone2On: true, zone2Volume: 14)
+        let mock = MockAudioService()
+        let vm = SpeakerListViewModel(service: mock, state: state)
+
+        vm.setZone2Volume(20)
+
+        XCTAssertEqual(state.receiverZones?.zone2Volume, 20)
+        await waitUntil { mock.calls.contains("setZone2Volume:20") }
+    }
+
+    @MainActor
+    func testMutingZone2ShowsAtOnceAndReachesTheReceiver() async {
+        let state = AppState()
+        state.receiverZones = ReceiverZones(mainZoneOn: false, zone2On: true, zone2Volume: 14, zone2Muted: false)
+        let mock = MockAudioService()
+        let vm = SpeakerListViewModel(service: mock, state: state)
+
+        vm.setZone2Muted(true)
+
+        XCTAssertEqual(state.receiverZones?.zone2Muted, true)
+        await waitUntil { mock.calls.contains("setZone2Muted:true") }
+    }
+
     // MARK: - discover
 
     @MainActor

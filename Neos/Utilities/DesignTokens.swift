@@ -166,6 +166,7 @@ enum DS {
         static let noPlayer = "speaker.slash"
         static let playing = "play.fill"
         static let speakerActive = "speaker.wave.2.fill"
+        static let speakerMuted = "speaker.slash.fill"
 
         // Navigation / Sidebar
         static let home = "house.fill"
@@ -187,6 +188,8 @@ enum DS {
         static let speaker = "hifispeaker"
         static let speakerFill = "hifispeaker.fill"
         static let speakerGrouped = "hifispeaker.2"
+        static let groupWith = "link.badge.plus"
+        static let more = "ellipsis.circle"
         static let speakerGroup = "hifispeaker.2.fill"
         static let server = "externaldrive.connected.to.line.below"
         static let cableConnector = "cable.connector"

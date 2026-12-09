@@ -63,6 +63,22 @@ final class GroupViewModel {
         })
     }
 
+    /// The multi-room group `leaderPID` already leads; HEOS replaces a group with what is ticked, so its members start ticked.
+    func existingGroup(ledBy leaderPID: Int) -> SpeakerGroup? {
+        state.groups.first { group in
+            state.multiRoomGroupIDs.contains(group.gid) && group.players.contains { $0.pid == leaderPID && $0.role == .leader }
+        }
+    }
+
+    func prepareForm(leaderPID: Int?) {
+        guard let leaderPID, let group = existingGroup(ledBy: leaderPID) else {
+            selectedMemberPIDs = []
+            return
+        }
+        let groupable = Set(state.groupablePlayers.map(\.pid))
+        selectedMemberPIDs = Set(group.players.map(\.pid).filter { $0 != leaderPID && groupable.contains($0) })
+    }
+
     func createGroup(leaderPID: Int) {
         let memberPIDs = Array(selectedMemberPIDs.filter { $0 != leaderPID })
         guard !memberPIDs.isEmpty else { return }

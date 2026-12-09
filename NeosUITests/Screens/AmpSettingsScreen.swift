@@ -18,9 +18,16 @@ struct AmpSettingsScreen: Screen {
     }
 
     // Group management
-    var leaderPicker: XCUIElement { app.descendants(matching: .any)[AccessibilityID.Group.leaderPicker] }
-    var createGroupButton: XCUIElement { app.descendants(matching: .any)[AccessibilityID.Group.createButton] }
-    var emptyGroupState: XCUIElement { app.descendants(matching: .any)[AccessibilityID.Group.emptyState] }
+    func groupButton(_ pid: Int) -> XCUIElement {
+        app.descendants(matching: .any)[AccessibilityID.Group.groupButton(pid)]
+    }
+
+    var editor: XCUIElement { app.descendants(matching: .any)[AccessibilityID.Group.editor].firstMatch }
+    var createGroupButton: XCUIElement { app.buttons[AccessibilityID.Group.createButton].firstMatch }
+
+    func zoneControl(_ identifier: String) -> XCUIElement {
+        app.descendants(matching: .any)[identifier].firstMatch
+    }
 
     func memberToggle(_ pid: Int) -> XCUIElement {
         app.descendants(matching: .any)[AccessibilityID.Group.memberToggle(pid)]
