@@ -308,21 +308,11 @@ extension BrowseViewModel {
         let sid = item.sid ?? browseStack.last?.sid ?? 0
         Task {
             do {
-                var params: [String: String] = [:]
-                if option.id == ServiceOption.removeFromFavoritesID {
-                    if let mid = item.mid {
-                        params["mid"] = mid
-                    }
-                }
-                if option.id == ServiceOption.addToFavoritesID {
-                    if let mid = item.mid {
-                        params["mid"] = mid
-                    }
-                    params["name"] = item.name
-                }
+                let params = option.parameters(mid: item.mid, cid: item.cid, name: item.name, pid: state.selectedPlayerID)
                 try await service.setServiceOption(sid: sid, option: option.id, params: params)
                 state.showToast(option.name, icon: DS.Icons.success, style: .success)
-                if option.id == ServiceOption.removeFromFavoritesID, isFavoritesSource {
+                if option.id == ServiceOption.removeFromFavoritesID && isFavoritesSource
+                    || ServiceOption.libraryRemovalIDs.contains(option.id) {
                     fetchCurrentBreadcrumb()
                 }
             } catch {
