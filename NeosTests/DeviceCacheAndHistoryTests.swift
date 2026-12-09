@@ -23,11 +23,22 @@ final class DeviceCacheTests: XCTestCase {
 
     func testMatchesBySerialAcrossAnAddressChange() {
         let cached = CachedDevice(
-            device: DiscoveredDevice(host: "192.168.1.10", serialNumber: "S1"),
+            device: DiscoveredDevice(host: "192.168.1.10", friendlyName: "Kitchen", serialNumber: "S1"),
             selectedPlayerID: 1
         )
 
-        XCTAssertTrue(cached.matches(DiscoveredDevice(host: "192.168.1.42", serialNumber: "S1")))
+        XCTAssertTrue(cached.matches(DiscoveredDevice(host: "192.168.1.42", friendlyName: "Kitchen", serialNumber: "S1")))
+    }
+
+    func testDoesNotMatchAnotherDeviceSharingItsSerial() {
+        let cached = CachedDevice(
+            device: DiscoveredDevice(host: "192.168.1.10", friendlyName: "Kitchen", modelName: "HEOS Link", serialNumber: "S1"),
+            selectedPlayerID: 1
+        )
+
+        XCTAssertFalse(cached.matches(
+            DiscoveredDevice(host: "192.168.1.42", friendlyName: "Patio", modelName: "HEOS Amp", serialNumber: "S1")
+        ))
     }
 
     func testDoesNotMatchADifferentSerial() {

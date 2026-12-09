@@ -11,7 +11,9 @@ struct CachedDevice: Codable {
     /// Serial and device ID are stable; the host is a fallback, because a DHCP lease can move it.
     func matches(_ candidate: DiscoveredDevice) -> Bool {
         if !candidate.serialNumber.isEmpty, !device.serialNumber.isEmpty {
+            // Some older devices share one serial, so the address or the name must agree too.
             return candidate.serialNumber == device.serialNumber
+                && (candidate.host == device.host || candidate.friendlyName == device.friendlyName)
         }
         if !candidate.deviceID.isEmpty, !device.deviceID.isEmpty {
             return candidate.deviceID == device.deviceID
