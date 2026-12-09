@@ -89,6 +89,46 @@ final class SpeakerListViewModelTests: XCTestCase {
         await waitUntil { mock.calls.contains("setZone2Muted:true") }
     }
 
+    @MainActor
+    func testAZoneTheReceiverRefusesGoesBackAndSaysSo() async {
+        let state = AppState()
+        state.receiverZones = ReceiverZones(mainZoneOn: true, zone2On: false, zone2Volume: 14, zone2Muted: false)
+        let mock = MockAudioService()
+        mock.zoneError = NSError(domain: "test", code: 1)
+        let vm = SpeakerListViewModel(service: mock, state: state)
+
+        vm.setZone(.zone2, on: true)
+
+        await waitUntil { state.receiverZones?.zone2On == false }
+        XCTAssertNotNil(state.error)
+    }
+
+    @MainActor
+    func testAZone2MuteTheReceiverRefusesGoesBack() async {
+        let state = AppState()
+        state.receiverZones = ReceiverZones(mainZoneOn: true, zone2On: true, zone2Volume: 14, zone2Muted: false)
+        let mock = MockAudioService()
+        mock.zoneError = NSError(domain: "test", code: 1)
+        let vm = SpeakerListViewModel(service: mock, state: state)
+
+        vm.setZone2Muted(true)
+
+        await waitUntil { state.receiverZones?.zone2Muted == false && state.error != nil }
+    }
+
+    @MainActor
+    func testAZone2VolumeTheReceiverRefusesSaysSo() async {
+        let state = AppState()
+        state.receiverZones = ReceiverZones(mainZoneOn: true, zone2On: true, zone2Volume: 14, zone2Muted: false)
+        let mock = MockAudioService()
+        mock.zoneError = NSError(domain: "test", code: 1)
+        let vm = SpeakerListViewModel(service: mock, state: state)
+
+        vm.setZone2Volume(20)
+
+        await waitUntil { state.error != nil }
+    }
+
     // MARK: - discover
 
     @MainActor

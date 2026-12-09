@@ -1708,4 +1708,20 @@ private actor MockBrowseBackend {
         }
         continuation.resume(returning: result)
     }
+
+    // MARK: - Library options
+
+    @MainActor
+    func testRemovingAnAlbumFromTheLibrarySendsItsContainer() async {
+        let state = AppState()
+        state.selectedPlayerID = 1
+        let mock = MockAudioService()
+        let viewModel = BrowseViewModel(service: mock, state: state)
+        let album = BrowseItem(name: "Album", type: .album, cid: "LIBALBUM-Alb.1", sid: 2)
+
+        viewModel.executeServiceOption(ServiceOption(context: .browse, id: 6, name: "Remove Album from Library"), for: album)
+
+        await waitUntil { mock.lastServiceOptionParams != nil }
+        XCTAssertEqual(mock.lastServiceOptionParams, ["cid": "LIBALBUM-Alb.1"])
+    }
 }

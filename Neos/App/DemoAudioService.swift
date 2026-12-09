@@ -272,7 +272,7 @@ final class DemoAudioService: AudioService, @unchecked Sendable {
         state?.setReceiverZones(receiverZones)
     }
 
-    func selectPlayer(pid: Int, host: String) async {
+    func selectPlayer(pid _: Int, host: String) async {
         let isReceiver = host == DemoDataProvider.connectedDevice.host
         state?.setPowerControlHost(isReceiver ? host : nil)
         state?.setReceiverZones(isReceiver ? receiverZones : nil)

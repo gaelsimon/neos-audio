@@ -466,7 +466,7 @@ private struct LevelRow: View {
     var maximum = 100
     /// Nil hides the mute button.
     var muted: Bool?
-    var onMute: () -> Void = {}
+    var onMute: () -> Void = { /* only called by the mute button, which `muted` == nil hides */ }
     var muteID: String?
     var sliderID: String?
     /// Nil leaves the title a plain label; otherwise it chooses the speaker and shows when it is chosen.
