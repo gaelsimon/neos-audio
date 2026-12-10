@@ -7,10 +7,9 @@ import NeosDomain
 @MainActor
 enum DemoDataProvider {
 
-    // Multi-player demo: AVR main zone, AVR Zone 2, standalone Home 150 pair.
-    // Mirrors a real setup (Denon x2800h + HEOS Home 150 stereo pair).
+    // A receiver with a Zone 2 (one HEOS player, its zones on port 23), a HEOS Link and the Home 150 pair.
     static let avrMainZonePID = 1_845_498_270
-    static let avrZone2PID = 1_845_498_271
+    static let officePID = 1_845_498_271
     static let home150PID = 927_361_084
 
     // Kitchen stereo pair (collapses to one row) + Den/Bath multi-room group (stays expanded).
@@ -55,7 +54,7 @@ enum DemoDataProvider {
     /// The groups that are one speaker to the listener, so the app shows them as one.
     static let pairs = Array(groups.prefix(1))
 
-    /// Demo players: both AVR zones, the Home 150 pair, and the Kitchen/Den members.
+    /// Demo players: the receiver, the Office link, the Home 150 pair, and the Kitchen/Den members.
     static let players: [Player] = [
         Player(
             pid: avrMainZonePID,
@@ -68,14 +67,14 @@ enum DemoDataProvider {
             serial: "ABC123456"
         ),
         Player(
-            pid: avrZone2PID,
-            name: "Denon AVR-X2800H - Zone 2",
-            model: "Denon - AVR-X2800H",
+            pid: officePID,
+            name: "Office",
+            model: "HEOS Link",
             version: "3.34.510",
-            ip: "192.0.2.10",
+            ip: "192.0.2.11",
             network: .wired,
             lineout: 2,
-            serial: "ABC123456",
+            serial: "HLINK0001",
             control: 3
         ),
         Player(

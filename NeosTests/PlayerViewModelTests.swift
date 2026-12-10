@@ -609,4 +609,20 @@ final class PlayerViewModelTests: XCTestCase {
         // One answer is enough; the remaining gaps are not spent.
         XCTAssertEqual(metadataFetchCount(mock), 1)
     }
+
+    // MARK: - Library options
+
+    @MainActor
+    func testAddingThePlayingTrackToTheLibrarySendsItsID() async {
+        let state = AppState()
+        state.selectedPlayerID = 1
+        state.setNowPlaying(NowPlayingMedia(song: "Song", mid: "Tra.1", qid: 1, sid: 2))
+        let mock = MockAudioService()
+        let vm = PlayerViewModel(service: mock, state: state)
+
+        vm.executeServiceOption(ServiceOption(context: .play, id: 1, name: "Add Track to Library"))
+
+        await waitUntil { mock.lastServiceOptionParams != nil }
+        XCTAssertEqual(mock.lastServiceOptionParams, ["mid": "Tra.1"])
+    }
 }

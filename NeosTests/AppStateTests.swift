@@ -1720,4 +1720,17 @@ final class AppStateTests: XCTestCase {
     func testARadioStillLoadingHasNotStarted() {
         XCTAssertEqual(radioStarts(awaited: true, reports: [.stop]), 0)
     }
+
+    // MARK: - Receiver
+
+    @MainActor
+    func testTheReceiverItCanSwitchAndItsZonesAreKept() {
+        let state = AppState()
+
+        state.setPowerControlHost("192.0.2.10")
+        state.setReceiverZones(ReceiverZones(mainZoneOn: false, zone2On: true, zone2Volume: 14))
+
+        XCTAssertEqual(state.powerControlHost, "192.0.2.10")
+        XCTAssertEqual(state.receiverZones?.zone2Volume, 14)
+    }
 }

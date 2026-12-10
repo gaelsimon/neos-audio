@@ -38,6 +38,10 @@ final class AppState: StateUpdater {
 
     // Power
     var isPoweredOn: Bool = true
+    /// The address of the receiver whose power Neos can switch: the selected speaker's, when it answered on port 23.
+    var powerControlHost: String?
+    /// The zones of that receiver, when it has any.
+    var receiverZones: ReceiverZones?
 
     // Players
     var players: [Player] = []
@@ -153,6 +157,18 @@ final class AppState: StateUpdater {
     /// Main-list players with collapsed groups reduced to their leader; multi-room members stay.
     var displayPlayers: [Player] {
         players.collapsingGroups(groups, expanded: multiRoomGroupIDs)
+    }
+
+    /// The speakers a group can be made of: a stereo or surround follower goes with its leader, whether
+    /// the device says so over UPnP or the CLI lists the pair as a group.
+    var groupablePlayers: [Player] {
+        let pairFollowers = Set(groups.filter { !multiRoomGroupIDs.contains($0.gid) }
+            .flatMap(\.players).filter { $0.role != .leader }.map(\.pid))
+        return players.filter { player in
+            if pairFollowers.contains(player.pid) { return false }
+            guard let seat = pairMemberships[player.pid] else { return true }
+            return !(seat.isChannelSeat && seat.role == .follower)
+        }
     }
 
     /// Discovery list with stereo/surround followers hidden, so a pair shows as one card: the seat the
@@ -566,6 +582,14 @@ final class AppState: StateUpdater {
 
     func setPowerState(_ isPoweredOn: Bool) {
         self.isPoweredOn = isPoweredOn
+    }
+
+    func setPowerControlHost(_ host: String?) {
+        powerControlHost = host
+    }
+
+    func setReceiverZones(_ zones: ReceiverZones?) {
+        receiverZones = zones
     }
 
     func setMaxVolume(_ level: Int?) {

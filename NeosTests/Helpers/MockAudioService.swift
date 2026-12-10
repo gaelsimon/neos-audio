@@ -275,8 +275,11 @@ final class MockAudioService: AudioService, @unchecked Sendable {
         calls.append("deletePlaylist")
     }
 
+    var lastServiceOptionParams: [String: String]?
+
     func setServiceOption(sid: Int, option: Int, params: [String: String]) async throws {
         calls.append("setServiceOption")
+        lastServiceOptionParams = params
     }
 
     // MARK: - Search Actions
@@ -316,6 +319,31 @@ final class MockAudioService: AudioService, @unchecked Sendable {
         calls.append("checkAccount")
         if let error = checkAccountError { throw error }
         return accountUser
+    }
+
+    // MARK: - Selection
+
+    func selectPlayer(pid: Int, host: String) async {
+        calls.append("selectPlayer:\(pid)@\(host)")
+    }
+
+    // MARK: - Receiver zones
+
+    var zoneError: Error?
+
+    func setZone(_ zone: ReceiverZone, on: Bool) async throws {
+        calls.append("setZone:\(zone):\(on)")
+        if let zoneError { throw zoneError }
+    }
+
+    func setZone2Volume(_ level: Int) async throws {
+        calls.append("setZone2Volume:\(level)")
+        if let zoneError { throw zoneError }
+    }
+
+    func setZone2Muted(_ muted: Bool) async throws {
+        calls.append("setZone2Muted:\(muted)")
+        if let zoneError { throw zoneError }
     }
 
     // MARK: - Power Control

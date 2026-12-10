@@ -264,16 +264,12 @@ final class PlayerViewModel {
         guard let sid = state.nowPlaying.sid else { return }
         serviceOptionTask.replace(with: Task {
             do {
-                var params: [String: String] = [:]
-                if option.id == ServiceOption.thumbsUpID || option.id == ServiceOption.thumbsDownID {
-                    if let pid = state.selectedPlayerID {
-                        params["pid"] = String(pid)
-                    }
-                }
-                if option.id == ServiceOption.addToFavoritesID {
-                    params["mid"] = state.nowPlaying.mid
-                    params["name"] = state.nowPlaying.station ?? state.nowPlaying.song
-                }
+                let params = option.parameters(
+                    mid: state.nowPlaying.mid,
+                    cid: state.nowPlaying.albumID,
+                    name: state.nowPlaying.station ?? state.nowPlaying.song,
+                    pid: state.selectedPlayerID
+                )
                 try await service.setServiceOption(sid: sid, option: option.id, params: params)
                 state.showToast(option.name, icon: DS.Icons.success, style: .success)
             } catch {

@@ -138,12 +138,16 @@ final class DemoAudioService: AudioService, @unchecked Sendable {
     /// The speakers of a group move with it, by as much.
     func setGroupVolume(gid: Int, level: Int) async throws {
         guard let group = groups.first(where: { $0.gid == gid }) else { return }
-        let change = level - mean(of: group)
-        for player in group.players {
-            volumes[player.pid] = min(max(volume(of: player.pid) + change, 0), 100)
-            publishVolume(of: player.pid)
+        // A speaker stopped at 0 or 100 passes what it could not take to the others, so the group lands on `level`.
+        for _ in 0..<100 {
+            let change = level - mean(of: group)
+            guard change != 0 else { break }
+            for player in group.players {
+                volumes[player.pid] = min(max(volume(of: player.pid) + change, 0), 100)
+            }
         }
-        state?.setGroupVolume(gid: gid, level: level)
+        group.players.forEach { publishVolume(of: $0.pid) }
+        state?.setGroupVolume(gid: gid, level: mean(of: group))
     }
 
     func toggleGroupMute(gid: Int) async throws {
@@ -245,8 +249,34 @@ final class DemoAudioService: AudioService, @unchecked Sendable {
 
     // MARK: - Power Control
 
+    private var receiverZones = ReceiverZones(mainZoneOn: true, zone2On: false, zone2Volume: 40, zone2Muted: false)
+
     func powerOn() async throws {}
     func powerOff() async throws {}
+
+    func setZone(_ zone: ReceiverZone, on: Bool) async throws {
+        switch zone {
+        case .main: receiverZones.mainZoneOn = on
+        case .zone2: receiverZones.zone2On = on
+        }
+        state?.setReceiverZones(receiverZones)
+    }
+
+    func setZone2Volume(_ level: Int) async throws {
+        receiverZones.zone2Volume = level
+        state?.setReceiverZones(receiverZones)
+    }
+
+    func setZone2Muted(_ muted: Bool) async throws {
+        receiverZones.zone2Muted = muted
+        state?.setReceiverZones(receiverZones)
+    }
+
+    func selectPlayer(pid _: Int, host: String) async {
+        let isReceiver = host == DemoDataProvider.connectedDevice.host
+        state?.setPowerControlHost(isReceiver ? host : nil)
+        state?.setReceiverZones(isReceiver ? receiverZones : nil)
+    }
 
     // MARK: - UPnP Transport
 

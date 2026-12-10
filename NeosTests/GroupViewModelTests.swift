@@ -472,4 +472,72 @@ final class GroupViewModelTests: XCTestCase {
         vm.setAdjustingMemberVolume(pid: 5004, false)
         XCTAssertFalse(state.adjustingVolumePIDs.contains(5004))
     }
+
+    // MARK: - Changing a group
+
+    @MainActor
+    private func studyAndKitchen() -> AppState {
+        let state = AppState()
+        state.players = [Player(pid: 1, name: "Study"), Player(pid: 2, name: "Kitchen"), Player(pid: 3, name: "Bedroom")]
+        state.groups = [SpeakerGroup(gid: 1, name: "Study + Kitchen", players: [
+            GroupPlayer(name: "Study", pid: 1, role: .leader),
+            GroupPlayer(name: "Kitchen", pid: 2, role: .member)
+        ])]
+        state.multiRoomGroupIDs = [1]
+        return state
+    }
+
+    /// ShadowTD: adding the bedroom to study + kitchen dropped the kitchen, as HEOS keeps only what is ticked.
+    @MainActor
+    func testTheLeaderOfAGroupStartsWithItsMembersTicked() {
+        let state = studyAndKitchen()
+        let vm = GroupViewModel(service: MockAudioService(), state: state)
+
+        vm.prepareForm(leaderPID: 1)
+
+        XCTAssertEqual(vm.selectedMemberPIDs, [2])
+        XCTAssertNotNil(vm.existingGroup(ledBy: 1))
+    }
+
+    @MainActor
+    func testASpeakerLeadingNoGroupStartsWithNothingTicked() {
+        let state = studyAndKitchen()
+        let vm = GroupViewModel(service: MockAudioService(), state: state)
+        vm.selectedMemberPIDs = [1]
+
+        vm.prepareForm(leaderPID: 3)
+
+        XCTAssertEqual(vm.selectedMemberPIDs, [])
+        XCTAssertNil(vm.existingGroup(ledBy: 2))
+    }
+
+    @MainActor
+    func testAStereoPairIsNotAGroupToChange() {
+        let state = studyAndKitchen()
+        state.multiRoomGroupIDs = []
+        let vm = GroupViewModel(service: MockAudioService(), state: state)
+
+        vm.prepareForm(leaderPID: 1)
+
+        XCTAssertEqual(vm.selectedMemberPIDs, [])
+    }
+
+    @MainActor
+    func testAPairFollowerIsNotOfferedOnItsOwn() {
+        let state = studyAndKitchen()
+        state.pairMemberships = [
+            2: PairMembership(groupUUID: "u", role: .follower, channel: "RIGHT", name: "Kitchen"),
+            3: PairMembership(groupUUID: "v", role: .none, channel: "NORMAL", name: "")
+        ]
+
+        XCTAssertEqual(state.groupablePlayers.map(\.pid), [1, 3])
+    }
+
+    @MainActor
+    func testAPairTheCLIListsAsAGroupOffersOnlyItsLeader() {
+        let state = studyAndKitchen()
+        state.multiRoomGroupIDs = []
+
+        XCTAssertEqual(state.groupablePlayers.map(\.pid), [1, 3])
+    }
 }
