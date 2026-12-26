@@ -13,8 +13,11 @@ struct NeosApp: App {
     #endif
     @Environment(\.scenePhase) private var scenePhase
 
+    /// The menu bar asks for the window by this name.
+    static let mainWindowID = "main"
+
     var body: some Scene {
-        WindowGroup {
+        WindowGroup(id: Self.mainWindowID) {
             if let container {
                 Group {
                     #if os(macOS)
@@ -54,7 +57,8 @@ struct NeosApp: App {
                 MenuBarView(
                     state: appState,
                     playerVM: container.playerVM,
-                    speakerVM: container.speakerVM
+                    speakerVM: container.speakerVM,
+                    homeVM: container.homeVM
                 )
             } else {
                 VStack {

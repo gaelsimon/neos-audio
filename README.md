@@ -48,7 +48,7 @@ Using the Tidal desktop app with HEOS isn't great either. It only supports Tidal
 - Automatic speaker discovery on your local network, and reconnection after sleep or a network change
 - Power on/off your receiver
 - HEOS account sign-in for favorites across devices
-- Menu bar compact player with playback controls and volume
+- Menu bar player with playback controls, volume, your favorites and your history
 
 ## Tested With
 

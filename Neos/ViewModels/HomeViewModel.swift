@@ -40,8 +40,8 @@ final class HomeViewModel {
 
     /// Tracks which SIDs have already been loaded to avoid redundant fetches.
     private var loadedSIDs: Set<Int> = []
-    /// Whether personal content (recents + favorites) has been loaded.
-    private var hasLoadedPersonal = false
+    /// When personal content (recents + favorites) was last asked for.
+    private var personalLoadedAt: Date?
     /// Task that observes musicSources changes on AppState.
     private let sourceObservationTask = CancellableTaskHandle()
     private var sourceObservationStarted = false
@@ -83,8 +83,7 @@ final class HomeViewModel {
 
     /// Manual refresh -- reloads everything regardless of prior state.
     func refresh() {
-        loadRecentlyPlayed()
-        loadFavorites()
+        loadPersonalContent()
         loadedSIDs.removeAll()
         loadAllServiceContent()
     }
@@ -96,14 +95,24 @@ final class HomeViewModel {
         serviceCategories = [:]
         serviceCategoryNames = [:]
         serviceCategoryCIDs = [:]
-        hasLoadedPersonal = true
         refresh()
     }
 
     /// Loads personal content (recents + favorites) exactly once.
     private func loadPersonalContentIfNeeded() {
-        guard !hasLoadedPersonal else { return }
-        hasLoadedPersonal = true
+        guard personalLoadedAt == nil else { return }
+        loadPersonalContent()
+    }
+
+    /// For the menu bar, which opens many times a day and may have no Home page behind it.
+    func loadPersonalContent(olderThan age: TimeInterval, now: Date = .now) {
+        guard state.isConnected else { return }
+        if let personalLoadedAt, now.timeIntervalSince(personalLoadedAt) < age { return }
+        loadPersonalContent(at: now)
+    }
+
+    private func loadPersonalContent(at date: Date = .now) {
+        personalLoadedAt = date
         loadRecentlyPlayed()
         loadFavorites()
     }
@@ -175,6 +184,7 @@ final class HomeViewModel {
                 HomeCacheStore.saveRecents(history.tracks)
             } catch {
                 state.reportNonFatal(source: "HomeViewModel", message: "Failed to load recents: \(error.localizedDescription)")
+                if recentsTracker.isCurrent(requestID), !Task.isCancelled { personalLoadedAt = nil }
             }
             guard recentsTracker.isCurrent(requestID), !Task.isCancelled else { return }
             isLoadingRecents = false
@@ -211,6 +221,7 @@ final class HomeViewModel {
                 }
             } catch {
                 state.reportNonFatal(source: "HomeViewModel", message: "Failed to load favorites: \(error.localizedDescription)")
+                if favoritesTracker.isCurrent(requestID), !Task.isCancelled { personalLoadedAt = nil }
             }
             guard favoritesTracker.isCurrent(requestID), !Task.isCancelled else { return }
             isLoadingFavorites = false

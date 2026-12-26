@@ -35,6 +35,7 @@ enum DS {
         static let sidebarIcon: CGFloat = 36
         static let containerArt: CGFloat = 240
         static let homeCard: CGFloat = 160
+        static let menuBarTile: CGFloat = 64
         static let serviceIcon: CGFloat = 40
         static let serviceIconLarge: CGFloat = 48
     }

@@ -206,6 +206,14 @@ enum AccessibilityID {
         static let qualityBadge = "nowPlayingCanvas.qualityBadge"
     }
 
+    // MARK: - Menu Bar
+
+    enum MenuBar {
+        static let favorites = "menuBar.favorites"
+        static let history = "menuBar.history"
+        static let openWindowButton = "menuBar.openWindowButton"
+    }
+
     // MARK: - Now Playing Banner
 
     enum NowPlayingBanner {

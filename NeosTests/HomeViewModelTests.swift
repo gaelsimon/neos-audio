@@ -160,6 +160,68 @@ final class HomeViewModelTests: XCTestCase {
         XCTAssertFalse(vm.isLoadingFavorites)
     }
 
+    // MARK: - loadPersonalContent(olderThan:)
+
+    @MainActor
+    func testTheMenuBarLoadsFavoritesAndHistoryWhenConnected() {
+        let state = AppState()
+        state.connectionState = .connected
+        let vm = HomeViewModel(service: MockAudioService(), state: state)
+
+        vm.loadPersonalContent(olderThan: 60)
+
+        XCTAssertTrue(vm.isLoadingRecents)
+        XCTAssertTrue(vm.isLoadingFavorites)
+    }
+
+    @MainActor
+    func testTheMenuBarAsksNothingWithoutASpeaker() {
+        let vm = HomeViewModel(service: MockAudioService(), state: AppState())
+
+        vm.loadPersonalContent(olderThan: 60)
+
+        XCTAssertFalse(vm.isLoadingRecents)
+        XCTAssertFalse(vm.isLoadingFavorites)
+    }
+
+    @MainActor
+    func testTheMenuBarAsksAgainOnlyOnceTheContentIsOldEnough() async {
+        let state = AppState()
+        state.connectionState = .connected
+        let mock = MockAudioService()
+        let vm = HomeViewModel(service: mock, state: state)
+        let start = Date(timeIntervalSince1970: 1_000)
+
+        vm.loadPersonalContent(olderThan: 60, now: start)
+        await waitUntil { !vm.isLoadingRecents && !vm.isLoadingFavorites }
+        let callsAfterFirstLoad = mock.calls.count
+
+        vm.loadPersonalContent(olderThan: 60, now: start.addingTimeInterval(30))
+        XCTAssertEqual(mock.calls.count, callsAfterFirstLoad)
+        XCTAssertFalse(vm.isLoadingRecents)
+
+        vm.loadPersonalContent(olderThan: 60, now: start.addingTimeInterval(61))
+        XCTAssertTrue(vm.isLoadingRecents)
+    }
+
+    @MainActor
+    func testAFailedLoadIsAskedAgainAtTheNextOpening() async {
+        let state = AppState()
+        state.connectionState = .connected
+        let mock = MockAudioService()
+        mock.browseResult = BrowseResult(items: [BrowseItem(name: "HEOS Stations", cid: "stations_cid", browsable: true)])
+        mock.browseContainerError = NSError(domain: "heos", code: 2)
+        let vm = HomeViewModel(service: mock, state: state)
+        let start = Date(timeIntervalSince1970: 1_000)
+
+        vm.loadPersonalContent(olderThan: 60, now: start)
+        await waitUntil { !vm.isLoadingRecents && !vm.isLoadingFavorites }
+
+        vm.loadPersonalContent(olderThan: 60, now: start.addingTimeInterval(30))
+
+        XCTAssertTrue(vm.isLoadingFavorites)
+    }
+
     // MARK: - handleCardTap
 
     @MainActor

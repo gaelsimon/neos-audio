@@ -12,6 +12,7 @@ struct ConnectionStatusView: View {
 
             Text(statusText)
                 .typography(.secondary)
+                .lineLimit(1)
 
             if state.connectionState == .connecting || state.connectionState == .reconnecting {
                 Spinner(size: 12, lineWidth: 1.5)
