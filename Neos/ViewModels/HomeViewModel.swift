@@ -48,8 +48,8 @@ final class HomeViewModel {
 
     /// Maximum depth to probe into a service's container hierarchy.
     private let maxProbeDepth = 3
-    /// Maximum number of categories to show per service.
-    private let maxCategoriesPerService = 4
+    /// Shelves shown per service, which is as many as are looked for: the speaker answers one browse at a time.
+    static let categoriesPerService = 2
 
     init(service: any AudioService, state: AppState) {
         self.service = service
@@ -290,7 +290,7 @@ final class HomeViewModel {
             // so the UI keeps showing cached cards until fresh ones replace them.
             var categoryIndex = 0
             for container in browsableContainers {
-                guard categoryIndex < maxCategoriesPerService else { break }
+                guard categoryIndex < Self.categoriesPerService else { break }
                 guard serviceTracker.isCurrent(requestID), !Task.isCancelled else { return true }
                 guard let cid = container.cid else { continue }
 
@@ -305,13 +305,13 @@ final class HomeViewModel {
             }
 
             // Clean up any leftover cached slots beyond what was discovered
-            for i in categoryIndex..<maxCategoriesPerService {
+            for i in categoryIndex..<Self.categoriesPerService {
                 let key = ServiceCategoryKey(sid: sid, categoryIndex: i)
                 serviceCategories.removeValue(forKey: key)
                 serviceCategoryNames.removeValue(forKey: key)
                 serviceCategoryCIDs.removeValue(forKey: key)
-                HomeCacheStore.clearServiceCategory(sid: sid, categoryIndex: i)
             }
+            HomeCacheStore.clearServiceCategories(for: sid, from: categoryIndex)
             return true
         } catch {
             state.reportNonFatal(source: "HomeViewModel", message: "Failed to load service content: \(error.localizedDescription)")
@@ -329,7 +329,7 @@ final class HomeViewModel {
         depth: Int,
         requestID: Int
     ) async throws -> Bool {
-        guard depth < maxProbeDepth, categoryIndex < maxCategoriesPerService else { return false }
+        guard depth < maxProbeDepth, categoryIndex < Self.categoriesPerService else { return false }
         guard serviceTracker.isCurrent(requestID), !Task.isCancelled else { return false }
 
         do {
@@ -368,7 +368,7 @@ final class HomeViewModel {
             // Probe deeper into each sub-container.
             let subContainers = items.filter { $0.browsable }
             for sub in subContainers {
-                guard categoryIndex < maxCategoriesPerService else { break }
+                guard categoryIndex < Self.categoriesPerService else { break }
                 guard serviceTracker.isCurrent(requestID), !Task.isCancelled else { return false }
                 guard let subCid = sub.cid else { continue }
 
@@ -397,7 +397,7 @@ final class HomeViewModel {
     /// Clears in-memory and persisted category data for a given SID.
     /// Called before writing fresh discovery results to prevent stale cross-contamination.
     private func clearServiceData(for sid: Int) {
-        for i in 0..<maxCategoriesPerService {
+        for i in 0..<Self.categoriesPerService {
             let key = ServiceCategoryKey(sid: sid, categoryIndex: i)
             serviceCategories.removeValue(forKey: key)
             serviceCategoryNames.removeValue(forKey: key)
@@ -420,7 +420,7 @@ final class HomeViewModel {
 
     /// Restore cached service categories for a given SID.
     private func restoreCachedServiceContent(for sid: Int) {
-        for i in 0..<maxCategoriesPerService {
+        for i in 0..<Self.categoriesPerService {
             let key = ServiceCategoryKey(sid: sid, categoryIndex: i)
             guard serviceCategories[key] == nil else { continue }
             if let cached = HomeCacheStore.loadServiceCategory(sid: sid, categoryIndex: i) {

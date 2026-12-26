@@ -417,6 +417,41 @@ final class HomeViewModelTests: XCTestCase {
         HomeCacheStore.clearAll()
     }
 
+    /// A service whose menu holds four folders, each with something to play.
+    @MainActor
+    private func makeFourShelfProbe() -> (HomeViewModel, MockAudioService) {
+        let (vm, mock, _) = makeProbeVM(cacheIsFresh: false)
+        mock.browseResultsBySID[5] = BrowseResult(items: (1...4).map {
+            BrowseItem(name: "Folder \($0)", cid: "f\($0)", browsable: true)
+        })
+        mock.browseResult = BrowseResult(items: [BrowseItem(name: "Track", mid: "m1", playable: true)])
+        return (vm, mock)
+    }
+
+    @MainActor
+    func testOnlyTheShelvesShownAreLookedFor() async {
+        let (vm, mock) = makeFourShelfProbe()
+
+        vm.loadHome()
+        await waitUntil { !HomeCacheStore.isStale() }
+
+        XCTAssertEqual(mock.calls.filter { $0.hasPrefix("browseContainer:5") }, ["browseContainer:5:f1", "browseContainer:5:f2"])
+        XCTAssertEqual(vm.serviceCategories.keys.filter { $0.sid == 5 }.map(\.categoryIndex).sorted(), [0, 1])
+        HomeCacheStore.clearAll()
+    }
+
+    @MainActor
+    func testShelvesCachedBeyondTheOnesShownAreDropped() async {
+        let (vm, _) = makeFourShelfProbe()
+        HomeCacheStore.saveServiceCategory(sid: 5, categoryIndex: 3, name: "Old", cid: "old", items: [BrowseItem(name: "Old")])
+
+        vm.loadHome()
+        await waitUntil { !HomeCacheStore.isStale() }
+
+        XCTAssertNil(HomeCacheStore.loadServiceCategory(sid: 5, categoryIndex: 3))
+        HomeCacheStore.clearAll()
+    }
+
     @MainActor
     func testAContainerTooSlowToAnswerStillLetsTheProbeFinish() async {
         let (vm, mock, _) = makeProbeVM(cacheIsFresh: false)

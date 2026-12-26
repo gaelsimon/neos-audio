@@ -45,7 +45,7 @@ final class ViewModelContainer {
             service: service, state: state, serverPreferences: serverPreferences, filterStore: AppDefaults.store
         )
         self.queuePanelVM = QueuePanelViewModel(service: service, state: state)
-        self.settingsVM = SettingsViewModel(state: state)
+        self.settingsVM = SettingsViewModel(state: state, isLocalNetworkDenied: { localNetwork?.isDenied ?? false })
         self.groupVM = GroupViewModel(service: service, state: state)
         self.localServersVM = LocalServersViewModel(service: service, preferences: serverPreferences)
 

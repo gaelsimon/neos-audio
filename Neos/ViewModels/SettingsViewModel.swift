@@ -10,6 +10,7 @@ final class SettingsViewModel {
     private let imageCacheBytes: () -> Int
     private let clearImageCache: () -> Void
     private let copyText: @MainActor (String) -> Void
+    private let isLocalNetworkDenied: @MainActor () -> Bool
 
     // MARK: - Volume Limit
 
@@ -72,13 +73,7 @@ final class SettingsViewModel {
     // MARK: - Diagnostics
 
     func copyDiagnostics() {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "HH:mm:ss.SSS"
-        let lines = state.diagnostics.map { event in
-            "[\(formatter.string(from: event.date))] [\(event.source)] \(event.message)"
-        }
-        let text = lines.joined(separator: "\n")
-        copyText(text.isEmpty ? "No diagnostic events" : text)
+        copyText(DiagnosticsReport(state: state, isLocalNetworkDenied: isLocalNetworkDenied()).text)
     }
 
     // MARK: - Init
@@ -88,13 +83,15 @@ final class SettingsViewModel {
         defaults: UserDefaults = AppDefaults.store,
         imageCacheBytes: @escaping () -> Int = { ImageCache.shared.diskSizeBytes() },
         clearImageCache: @escaping () -> Void = { ImageCache.shared.clearAll() },
-        copyText: @escaping @MainActor (String) -> Void = { Clipboard.copy($0) }
+        copyText: @escaping @MainActor (String) -> Void = { Clipboard.copy($0) },
+        isLocalNetworkDenied: @escaping @MainActor () -> Bool = { false }
     ) {
         self.state = state
         self.defaults = defaults
         self.imageCacheBytes = imageCacheBytes
         self.clearImageCache = clearImageCache
         self.copyText = copyText
+        self.isLocalNetworkDenied = isLocalNetworkDenied
         self.volumeLimitEnabled = defaults.bool(forKey: "settings.volumeLimitEnabled")
         let savedValue = defaults.integer(forKey: "settings.volumeLimitValue")
         self.volumeLimitValue = savedValue > 0 ? savedValue : 80

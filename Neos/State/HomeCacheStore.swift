@@ -61,8 +61,8 @@ enum HomeCacheStore {
         }
     }
 
-    static func clearServiceCategories(for sid: Int) {
-        for i in 0..<10 {
+    static func clearServiceCategories(for sid: Int, from first: Int = 0) {
+        for i in first..<10 {
             clearServiceCategory(sid: sid, categoryIndex: i)
         }
     }

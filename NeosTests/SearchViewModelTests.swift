@@ -767,6 +767,107 @@ final class SearchViewModelTests: XCTestCase {
         return SearchViewModel(service: mock, state: state)
     }
 
+    // MARK: - A search that fails
+
+    @MainActor
+    func testASearchRefusedEverywhereIsAFailureAndSaysWhy() async {
+        await withIsolatedStores { _ in
+            let mock = MockAudioService()
+            mock.searchFailingSCIDs = [1, 3]
+            let vm = makeTidalSearch(mock)
+
+            vm.onQueryChanged("karma")
+            await waitUntil { !vm.isSearching && mock.calls.count == 2 }
+
+            XCTAssertTrue(vm.searchFailed)
+            XCTAssertEqual(vm.failureMessage, "search failed")
+            XCTAssertTrue(vm.filteredServiceSIDs.isEmpty)
+        }
+    }
+
+    @MainActor
+    func testAFailedSearchIsKeptForTheDiagnostics() async {
+        await withIsolatedStores { _ in
+            let mock = MockAudioService()
+            mock.searchFailingSCIDs = [1, 3]
+            let state = AppState()
+            state.musicSources = [MusicSource(sid: 10, name: "Tidal", type: "music_service")]
+            state.searchCriteria = [10: [SearchCriteria(scid: 1, name: "Artist"), SearchCriteria(scid: 3, name: "Track")]]
+            let vm = SearchViewModel(service: mock, state: state)
+
+            vm.onQueryChanged("karma")
+            await waitUntil { !vm.isSearching && mock.calls.count == 2 }
+
+            XCTAssertEqual(state.diagnostics.map(\.source), ["search"])
+            XCTAssertEqual(state.diagnostics.first?.message, "2 of 2 categories failed: search failed")
+        }
+    }
+
+    @MainActor
+    func testAnAnswerWithNothingInItIsNotAFailure() async {
+        await withIsolatedStores { _ in
+            let mock = MockAudioService()
+            mock.searchResult = BrowseResult(items: [])
+            let vm = makeTidalSearch(mock)
+
+            vm.onQueryChanged("zzzz")
+            await waitUntil { !vm.isSearching && mock.calls.count == 2 }
+
+            XCTAssertFalse(vm.searchFailed)
+            XCTAssertTrue(vm.filteredServiceSIDs.isEmpty)
+        }
+    }
+
+    @MainActor
+    func testOneRefusedCategoryDoesNotHideWhatTheOthersFound() async {
+        await withIsolatedStores { _ in
+            let mock = MockAudioService()
+            mock.searchFailingSCIDs = [1]
+            let vm = makeTidalSearch(mock)
+
+            vm.onQueryChanged("karma")
+            await waitUntil { !vm.isSearching && mock.calls.count == 2 }
+
+            XCTAssertFalse(vm.searchFailed)
+            XCTAssertEqual(vm.filteredServiceSIDs, [10])
+        }
+    }
+
+    @MainActor
+    func testACategoryThatAnsweredNothingIsNoResultsEvenIfAnotherFailed() async {
+        await withIsolatedStores { _ in
+            let mock = MockAudioService()
+            mock.searchFailingSCIDs = [1]
+            mock.searchResult = BrowseResult(items: [])
+            let vm = makeTidalSearch(mock)
+            vm.onQueryChanged("zzzz")
+            await waitUntil { !vm.isSearching && mock.calls.count == 2 }
+            XCTAssertTrue(vm.searchFailed)
+
+            vm.selectedCategoryFilter = 3
+
+            XCTAssertFalse(vm.searchFailed)
+        }
+    }
+
+    @MainActor
+    func testRetryingAFailedSearchShowsWhatItFinds() async {
+        await withIsolatedStores { _ in
+            let mock = MockAudioService()
+            mock.searchFailingSCIDs = [1, 3]
+            let vm = makeTidalSearch(mock)
+            vm.onQueryChanged("karma")
+            await waitUntil { !vm.isSearching && mock.calls.count == 2 }
+
+            mock.searchFailingSCIDs = []
+            vm.retrySearch()
+            await waitUntil { !vm.isSearching && mock.calls.count == 4 }
+
+            XCTAssertFalse(vm.searchFailed)
+            XCTAssertEqual(vm.filteredServiceSIDs, [10])
+        }
+    }
+
     @MainActor
     func testAQuickCategoryShowsWhileASlowerOneIsStillSearching() async {
         await withIsolatedStores { _ in

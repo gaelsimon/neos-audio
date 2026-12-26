@@ -131,6 +131,16 @@ struct SearchResultsView: View {
     private var resultsContent: some View {
         if searchVM.isSearching && searchVM.serviceResults.isEmpty {
             SearchPlaceholderView()
+        } else if searchVM.searchFailed {
+            ContentUnavailableView {
+                Label("Couldn't Search", systemImage: DS.Icons.warning)
+            } description: {
+                Text(searchVM.failureMessage ?? "")
+            } actions: {
+                Button("Retry") { searchVM.retrySearch() }
+                    .accessibilityIdentifier(AccessibilityID.Search.retryButton)
+            }
+            .padding(.top, DS.Spacing.xxxl)
         } else if !searchVM.isSearching && searchVM.filteredServiceSIDs.isEmpty && !searchVM.query.isEmpty {
             ContentUnavailableView.search(text: searchVM.query)
                 .padding(.top, DS.Spacing.xxxl)
