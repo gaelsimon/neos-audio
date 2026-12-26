@@ -135,5 +135,6 @@ struct MainWindowView: View {
         .safeAreaPadding(.top, DS.TopBar.height)
         .ignoresSafeArea(edges: .top)
         .overlay(alignment: .bottom) { ToastOverlay(state: state) }
+        .asksForReview(state: state)
     }
 }

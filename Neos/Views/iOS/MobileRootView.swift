@@ -27,6 +27,7 @@ struct MobileRootView: View {
         .overlay(alignment: .top) {
             VolumeButtonIndicator(state: state, presses: volumeButtonPresses)
         }
+        .asksForReview(state: state)
         .onChange(of: takesVolumeButtons, initial: true) { _, takes in
             if takes {
                 volumeButtons.start { presses in

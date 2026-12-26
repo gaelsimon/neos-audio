@@ -1680,6 +1680,25 @@ final class BrowseViewModelTests: XCTestCase {
 
         XCTAssertNil(viewModel.refusedAccess)
     }
+
+    @MainActor
+    func testAPagePlayedWholeCountsAsMusicStarted() async {
+        let state = AppState()
+        state.selectedPlayerID = 123
+        let vm = BrowseViewModel(
+            service: MockAudioService(),
+            state: state,
+            browseSource: { _ in BrowseResult(items: []) },
+            browseContainer: { _, _, _ in BrowseResult(items: []) }
+        )
+        vm.navigateToContainer(source: MusicSource(sid: 1, name: "TIDAL"), containerName: "Album", cid: "c1", mediaType: .album)
+        await yieldForTask()
+
+        vm.playContainer()
+        await waitUntil { state.playback.musicStarts == 1 }
+
+        XCTAssertEqual(state.playback.musicStarts, 1)
+    }
 }
 
 private actor MockBrowseBackend {

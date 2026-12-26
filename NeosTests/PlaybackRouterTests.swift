@@ -241,4 +241,27 @@ final class PlaybackRouterTests: XCTestCase {
 
         XCTAssertFalse(awaited)
     }
+
+    @MainActor
+    func testAPlayThatWasSentCountsAsMusicStarted() async throws {
+        let state = AppState()
+        state.selectedPlayerID = 42
+        let item = BrowseItem(name: "BBC Radio 1", type: .station, mid: "s/12345", playable: true)
+
+        try await PlaybackRouter.play(item, sid: 3, cid: "fav_cid", service: MockAudioService(), state: state)
+
+        XCTAssertEqual(state.playback.musicStarts, 1)
+    }
+
+    @MainActor
+    func testARefusedPlayDoesNotCountAsMusicStarted() async {
+        let state = AppState()
+        state.selectedPlayerID = 42
+        let mock = MockAudioService()
+        mock.addToQueueFailingMIDs = ["m1"]
+
+        try? await PlaybackRouter.play(BrowseItem(name: "Track", mid: "m1"), sid: 1, cid: "c1", service: mock, state: state)
+
+        XCTAssertEqual(state.playback.musicStarts, 0)
+    }
 }
