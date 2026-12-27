@@ -97,6 +97,18 @@ struct FadingHorizontalScroll<Content: View>: View {
 
 // MARK: - NSScrollView Observer
 
+/// Tells when it is in a window: a menu bar panel lays its content out before it has one.
+private final class WindowWatchingView: NSView {
+    var onWindow: (() -> Void)?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard window != nil else { return }
+        // Once the scroll view around it is in place too.
+        DispatchQueue.main.async { [weak self] in self?.onWindow?() }
+    }
+}
+
 /// Reports whether the enclosing NSScrollView can scroll further left or right.
 private struct ScrollEdgeObserver: NSViewRepresentable {
     @Binding var canScrollLeft: Bool
@@ -104,10 +116,11 @@ private struct ScrollEdgeObserver: NSViewRepresentable {
     var onScrollViewFound: ((NSScrollView) -> Void)?
 
     func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        DispatchQueue.main.async {
-            guard view.window != nil else { return }
-            context.coordinator.setup(from: view)
+        let view = WindowWatchingView()
+        let coordinator = context.coordinator
+        view.onWindow = { [weak view] in
+            guard let view else { return }
+            coordinator.setup(from: view)
         }
         return view
     }
