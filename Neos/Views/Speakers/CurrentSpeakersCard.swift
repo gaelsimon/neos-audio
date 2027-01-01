@@ -16,7 +16,9 @@ struct CurrentSpeakersCard: View {
     @State private var confirmsPairUngroup = false
     @State private var showsPairSpeakers = false
 
-    private var name: String { groupVM.name(of: set) }
+    /// Ahead of the rows, which wait for the devices.
+    private var wanted: SpeakerSet { groupVM.currentSet ?? set }
+    private var name: String { groupVM.name(of: wanted) }
 
     private var player: Player? { state.players.first { $0.pid == set.leaderPID } }
 
@@ -81,10 +83,14 @@ struct CurrentSpeakersCard: View {
     private var title: some View {
         ViewThatFits(in: .horizontal) {
             Text(name)
-            Text(groupVM.shortName(of: set))
+                .lineLimit(1)
+            Text(groupVM.shortName(of: wanted))
+                .lineLimit(1)
+            Text(groupVM.shortName(of: wanted))
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
         }
         .typography(.sectionHeader)
-        .lineLimit(1)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)
         .accessibilityAddTraits(.isHeader)
@@ -151,16 +157,18 @@ struct CurrentSpeakersCard: View {
 
     private func speakerRow(_ pid: Int) -> some View {
         let isLeader = pid == set.leaderPID
+        let isStaying = groupVM.plays([pid], with: set.leaderPID)
         let name = groupVM.speakerName(pid)
         return SpeakerRow(
             isNarrow: isNarrow,
             level: SpeakerVolume(state: state, groupVM: groupVM).slider(for: pid)
         ) {
             SpeakerMark(
-                role: isLeader ? .leader : .companion, isChanging: set.changingPIDs.contains(pid),
-                hint: isLeader ? "The queue is on this speaker, so it stays" : "Take \(name) out", label: name,
+                role: isLeader ? .leader : isStaying ? .companion : .available, isChanging: groupVM.isChanging([pid]),
+                hint: isLeader ? "The queue is on this speaker, so it stays" : isStaying ? "Take \(name) out" : "Keep \(name) in",
+                label: name,
                 accessibilityID: AccessibilityID.Group.memberToggle(pid)
-            ) { groupVM.leave(pid) }
+            ) { groupVM.toggle([pid], with: set.leaderPID) }
         } name: {
             VStack(alignment: .leading, spacing: 0) {
                 Text(name)

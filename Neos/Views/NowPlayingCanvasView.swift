@@ -118,8 +118,8 @@ struct NowPlayingCanvasView: View {
         if let target = state.playbackTargetName {
             Button(action: action) {
                 HStack(spacing: DS.Spacing.sm) {
-                    Image(systemName: DS.Icons.speaker)
-                    Text(target)
+                    Image(systemName: DS.Icons.speaker(isGrouped: state.currentGroup != nil))
+                    Text(state.shortPlaybackTargetName ?? target)
                         .lineLimit(1)
                     Image(systemName: "chevron.down")
                         .font(DS.IconFont.sm)

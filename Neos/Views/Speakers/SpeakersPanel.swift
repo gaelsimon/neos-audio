@@ -16,6 +16,8 @@ struct SpeakersPanel: View {
     var style: Style = .page
 
     @State private var renamingSetID: Int?
+    /// A finger already on its way would land on the row that took the place of the one it aimed at.
+    @State private var areRowsMoving = false
     @Namespace private var rows
     @Environment(\.isCompactLayout) private var isCompactLayout
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -23,8 +25,8 @@ struct SpeakersPanel: View {
     private var isNarrow: Bool { style == .popover || isCompactLayout }
 
     var body: some View {
-        let sets = groupVM.sets
-        let current = groupVM.currentSet
+        let sets = groupVM.layout
+        let current = sets.first { set in state.selectedPlayerID.map(set.pids.contains) ?? false }
         VStack(alignment: .leading, spacing: DS.Spacing.lg) {
             if let current {
                 CurrentSpeakersCard(
@@ -36,6 +38,12 @@ struct SpeakersPanel: View {
         }
         .animation(reduceMotion ? nil : .snappy(duration: 0.35), value: sets)
         .animation(reduceMotion ? nil : .snappy(duration: 0.35), value: current?.id)
+        .allowsHitTesting(!areRowsMoving)
+        .onChange(of: sets.map(\.pids)) { areRowsMoving = true }
+        .task(id: sets.map(\.pids)) {
+            try? await Task.sleep(for: .milliseconds(500))
+            if !Task.isCancelled { areRowsMoving = false }
+        }
         .onAppear { groupVM.loadVolumes() }
     }
 
@@ -45,6 +53,7 @@ struct SpeakersPanel: View {
     @ViewBuilder
     private func shortcuts(for current: SpeakerSet, sets: [SpeakerSet]) -> some View {
         let everyone = sets.flatMap(\.pids)
+        let isChanging = groupVM.isChanging(everyone)
         let showsEverywhere = everyone.count > 2 && current.pids.count < everyone.count
         let saved = groupVM.savedGroups(for: current)
         let canName = current.isGroup && !groupVM.isNamed(current)
@@ -68,7 +77,7 @@ struct SpeakersPanel: View {
                         title: "Save This Group", icon: DS.Icons.join, isOutlined: true,
                         accessibilityID: AccessibilityID.Group.renameButton(current.id)
                     ) { renamingSetID = current.id }
-                        .disabled(current.group == nil)
+                        .disabled(isChanging)
                 }
             }
             .padding(.horizontal, style == .popover ? DS.Spacing.lg : 0)
@@ -98,7 +107,7 @@ struct SpeakersPanel: View {
                             } else {
                                 OtherSpeakerRow(
                                     state: state, speakerVM: speakerVM, groupVM: groupVM,
-                                    pid: set.leaderPID, isChanging: set.changingPIDs.contains(set.leaderPID),
+                                    pid: set.leaderPID,
                                     currentLeader: current?.leaderPID, isNarrow: isNarrow
                                 )
                                 .matchedGeometryEffect(id: set.leaderPID, in: rows, properties: .position)

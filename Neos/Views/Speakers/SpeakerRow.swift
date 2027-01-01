@@ -45,7 +45,6 @@ struct OtherSpeakerRow: View {
     let speakerVM: SpeakerListViewModel
     let groupVM: GroupViewModel
     let pid: Int
-    let isChanging: Bool
     /// Nil when no speaker is chosen, so there is nothing to join.
     let currentLeader: Int?
     let isNarrow: Bool
@@ -63,11 +62,12 @@ struct OtherSpeakerRow: View {
             level: SpeakerVolume(state: state, groupVM: groupVM).slider(for: pid)
         ) {
             if let currentLeader {
+                let isComing = groupVM.plays([pid], with: currentLeader)
                 SpeakerMark(
-                    role: .available, isChanging: isChanging, isQuiet: isMember,
-                    hint: "Play along with \(groupVM.speakerName(currentLeader))", label: name,
+                    role: isComing ? .companion : .available, isChanging: groupVM.isChanging([pid]), isQuiet: isMember,
+                    hint: isComing ? "Take \(name) out" : "Play along with \(groupVM.speakerName(currentLeader))", label: name,
                     accessibilityID: AccessibilityID.Group.memberToggle(pid)
-                ) { groupVM.join([pid], to: currentLeader) }
+                ) { groupVM.toggle([pid], with: currentLeader) }
             }
         } name: {
             if isMember {
@@ -109,10 +109,10 @@ struct OtherGroupRows: View {
         ) {
             if let currentLeader {
                 SpeakerMark(
-                    role: .available, isChanging: !set.changingPIDs.isEmpty,
+                    role: groupVM.plays(set.pids, with: currentLeader) ? .companion : .available, isChanging: groupVM.isChanging(set.pids),
                     hint: "All play along with \(groupVM.speakerName(currentLeader))", label: name,
                     accessibilityID: AccessibilityID.Group.memberToggle(set.id) + ".all"
-                ) { groupVM.join(set.pids, to: currentLeader) }
+                ) { groupVM.toggle(set.pids, with: currentLeader) }
             }
         } name: {
             SpeakerNameButton(
@@ -129,7 +129,7 @@ struct OtherGroupRows: View {
         ForEach(set.pids, id: \.self) { pid in
             OtherSpeakerRow(
                 state: state, speakerVM: speakerVM, groupVM: groupVM, pid: pid,
-                isChanging: set.changingPIDs.contains(pid), currentLeader: currentLeader, isNarrow: isNarrow, isMember: true
+                currentLeader: currentLeader, isNarrow: isNarrow, isMember: true
             )
             .matchedGeometryEffect(id: pid, in: rows, properties: .position)
         }

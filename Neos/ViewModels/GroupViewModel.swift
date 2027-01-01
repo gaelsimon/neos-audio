@@ -25,12 +25,15 @@ final class GroupViewModel {
     private let loadGroupsTask = CancellableTaskHandle()
     private let requestTask = CancellableTaskHandle()
     private let renameTask = CancellableTaskHandle()
+    private let holdTask = CancellableTaskHandle()
     private let groupsTracker = RequestTracker()
 
     private(set) var isLoadingGroups = false
     /// By leader.
     private var requests: [Int: Request] = [:]
     private var isSendingRequests = false
+    /// The layout from before the first of several taps.
+    private var heldLayout: [SpeakerSet]?
 
     /// The chosen speaker left the music it followed: the leader takes its place.
     @ObservationIgnored var onSpeakerChosen: ((Player) -> Void)?
@@ -39,16 +42,18 @@ final class GroupViewModel {
     private let tapDelay: Duration
     /// The amp often fails or times out set_group while the group forms anyway; it settles within a second.
     private let settleDelay: Duration
+    private let holdDelay: Duration
     private static let readsPerRequest = 3
 
     init(
         service: any AudioService, state: AppState,
-        tapDelay: Duration = .milliseconds(350), settleDelay: Duration = .seconds(1)
+        tapDelay: Duration = .milliseconds(350), settleDelay: Duration = .seconds(1), holdDelay: Duration = .milliseconds(900)
     ) {
         self.service = service
         self.state = state
         self.tapDelay = tapDelay
         self.settleDelay = settleDelay
+        self.holdDelay = holdDelay
         levels = SpeakerLevels(service: service, state: state)
     }
 
@@ -71,10 +76,19 @@ final class GroupViewModel {
     }
 
     var sets: [SpeakerSet] {
+        sets(with: requests.mapValues(\.companions))
+    }
+
+    /// As the devices last reported them, held until the taps end so that no row moves under a finger.
+    var layout: [SpeakerSet] {
+        heldLayout ?? sets(with: [:])
+    }
+
+    private func sets(with requests: [Int: Set<Int>]) -> [SpeakerSet] {
         SpeakerSet.all(
             players: state.groupablePlayers.map(\.pid),
             groups: state.groups.filter { state.multiRoomGroupIDs.contains($0.gid) },
-            requests: requests.mapValues(\.companions)
+            requests: requests
         )
     }
 
@@ -112,6 +126,23 @@ final class GroupViewModel {
         request(companions(of: leader).union(pids).subtracting([leader]), with: leader)
     }
 
+    /// Brings the speakers in, or takes them out when they already are, asked for or not.
+    func toggle(_ pids: [Int], with leader: Int) {
+        if plays(pids, with: leader) {
+            pids.forEach(leave)
+        } else {
+            join(pids, to: leader)
+        }
+    }
+
+    func plays(_ pids: [Int], with leader: Int) -> Bool {
+        companions(of: leader).isSuperset(of: pids)
+    }
+
+    func isChanging(_ pids: [Int]) -> Bool {
+        sets.contains { !$0.changingPIDs.isDisjoint(with: pids) }
+    }
+
     func leave(_ pid: Int) {
         guard let set = sets.first(where: { $0.companionPIDs.contains(pid) }) else { return }
         request(Set(set.companionPIDs).subtracting([pid]), with: set.leaderPID)
@@ -138,7 +169,17 @@ final class GroupViewModel {
         Set(sets.first { $0.leaderPID == leader }?.companionPIDs ?? [])
     }
 
+    private func holdLayout() {
+        heldLayout = layout
+        holdTask.replace(with: Task {
+            repeat { try? await Task.sleep(for: holdDelay) } while !Task.isCancelled && !requests.isEmpty
+            guard !Task.isCancelled else { return }
+            heldLayout = nil
+        })
+    }
+
     private func request(_ companions: Set<Int>, with leader: Int, among: Set<Int>? = nil) {
+        holdLayout()
         let moving = companions.union([leader])
         // What was asked last wins: a speaker is in one group at a time.
         requests = requests.filter { !companions.contains($0.key) }.mapValues {

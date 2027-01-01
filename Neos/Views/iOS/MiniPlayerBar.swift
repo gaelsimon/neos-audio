@@ -132,8 +132,8 @@ private struct MiniPlayerContent: View {
                 .lineLimit(1)
 
                 HStack(spacing: DS.Spacing.xs) {
-                    Image(systemName: DS.Icons.speaker)
-                    Text(speakerName)
+                    Image(systemName: DS.Icons.speaker(isGrouped: state.currentGroup != nil))
+                    Text(state.shortPlaybackTargetName ?? speakerName)
                         .lineLimit(1)
                 }
                 .typography(.badge, color: DS.Colors.accent)

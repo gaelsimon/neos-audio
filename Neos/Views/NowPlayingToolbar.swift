@@ -189,7 +189,7 @@ struct NowPlayingToolbar: View {
     @ViewBuilder
     private func speakerTarget(_ target: String, showsName: Bool) -> some View {
         let label = HStack(spacing: DS.Spacing.xs) {
-            Image(systemName: state.currentGroup == nil ? DS.Icons.speaker : DS.Icons.speakerGrouped)
+            Image(systemName: DS.Icons.speaker(isGrouped: state.currentGroup != nil))
                 .font(DS.IconFont.md)
             if showsName {
                 Text(state.shortPlaybackTargetName ?? target)

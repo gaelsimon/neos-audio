@@ -189,6 +189,9 @@ enum DS {
         static let speaker = "hifispeaker"
         static let speakerFill = "hifispeaker.fill"
         static let speakerGrouped = "hifispeaker.2"
+
+        static func speaker(isGrouped: Bool) -> String { isGrouped ? speakerGrouped : speaker }
+
         static let join = "plus"
         static let leave = "minus"
         static let more = "ellipsis.circle"

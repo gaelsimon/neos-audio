@@ -150,7 +150,14 @@ struct VolumeControlView: View {
                 viewModel.setVolume(Int(level))
             }
         )
+        .help(reach)
         .accessibilityIdentifier(AccessibilityID.Player.volumeSlider)
+    }
+
+    private var reach: String {
+        if state.currentGroup != nil { return "Volume of every speaker in the group" }
+        let hasZone2On = state.selectedPlayer?.ip == state.powerControlHost && state.receiverZones?.zone2On == true
+        return hasZone2On ? "Volume of the main zone: Zone 2 has its own" : "Volume"
     }
 
     /// The HEOS level as the device reports it; a dB figure would only hold for one amp model.

@@ -4,6 +4,7 @@ import XCTest
 final class NeosMobileSpeakersTests: MobileDemoTestCase {
     private let livingRoom = 927_361_084
     private let office = 1_845_498_271
+    private let kitchen = 5_001
 
     private func mark(_ pid: Int) -> XCUIElement { element(AccessibilityID.Group.memberToggle(pid)) }
 
@@ -29,12 +30,32 @@ final class NeosMobileSpeakersTests: MobileDemoTestCase {
         close()
     }
 
+    func testANamedGroupComesBackInOneTap() {
+        let title = element(AccessibilityID.AmpSettings.playerRow(livingRoom))
+        openSpeakers()
+        mark(kitchen).tap()
+        XCTAssertTrue(element(AccessibilityID.Group.renameButton(livingRoom)).waitForExistence(timeout: 5))
+        element(AccessibilityID.Group.renameButton(livingRoom)).tap()
+        element(AccessibilityID.Group.nameField(livingRoom)).typeText("Evening\n")
+        XCTAssertTrue(waitUntil(5) { title.label == "Evening" })
+        mark(kitchen).tap()
+        XCTAssertTrue(element(AccessibilityID.Group.saved("Evening")).waitForExistence(timeout: 5))
+        XCTAssertEqual(title.label, "Living Room")
+
+        element(AccessibilityID.Group.saved("Evening")).tap()
+
+        XCTAssertTrue(waitUntil(5) { title.label == "Evening" })
+        mark(kitchen).tap()
+        XCTAssertTrue(waitUntil(5) { title.label == "Living Room" })
+        close()
+    }
+
     func testEverywhereTakesEverySpeaker() {
         openSpeakers()
         element(AccessibilityID.Group.everywhere).tap()
 
         XCTAssertTrue(waitUntil(5) { mark(office).value as? String == "on" })
-        XCTAssertFalse(element(AccessibilityID.Group.everywhere).exists)
+        XCTAssertTrue(waitUntil(5) { !element(AccessibilityID.Group.everywhere).exists })
         close()
     }
 }

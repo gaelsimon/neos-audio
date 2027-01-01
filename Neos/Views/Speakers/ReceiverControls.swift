@@ -76,15 +76,15 @@ struct ReceiverControls: View {
     }
 
     private func zone2Volume(_ level: Int, isMuted: Bool?) -> some View {
-        HStack(spacing: DS.Spacing.sm) {
+        HStack(spacing: DS.Spacing.md) {
             if let isMuted {
                 Button { speakerVM.setZone2Muted(!isMuted) } label: {
                     Image(systemName: isMuted ? DS.Icons.speakerMuted : DS.Icons.speakerActive)
                         .foregroundStyle(isMuted ? .red : DS.Colors.textSecondary)
-                        .frame(width: 28)
                         .hitTarget(DS.HitTarget.glyph)
                 }
                 .buttonStyle(.plain)
+                .frame(width: SpeakerMark.size)
                 .accessibilityLabel(isMuted ? "Unmute Zone 2" : "Mute Zone 2")
                 .accessibilityIdentifier(AccessibilityID.AmpSettings.zone2Mute)
             }

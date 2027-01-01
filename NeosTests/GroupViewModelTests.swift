@@ -47,7 +47,7 @@ final class GroupViewModelTests: XCTestCase {
         state.selectedPlayerID = 1
         let mock = MockAudioService()
         mock.groups = state.groups
-        return (state, mock, GroupViewModel(service: mock, state: state, tapDelay: .zero, settleDelay: .zero))
+        return (state, mock, GroupViewModel(service: mock, state: state, tapDelay: .zero, settleDelay: .zero, holdDelay: .milliseconds(5)))
     }
 
     private func group(_ leader: Int, _ companions: Int...) -> SpeakerGroup {
@@ -85,6 +85,32 @@ final class GroupViewModelTests: XCTestCase {
 
         XCTAssertEqual(vm.currentSet?.pids, [1, 2, 3])
         XCTAssertEqual(vm.currentSet?.changingPIDs, [3])
+        XCTAssertTrue(mock.calls.isEmpty)
+    }
+
+    @MainActor
+    func testTheRowsStayInPlaceUntilTheDevicesAnswer() async {
+        let (_, mock, vm) = house()
+        mock.groupsAfterSetGroup = [group(1, 2, 3)]
+
+        vm.toggle([3], with: 1)
+
+        XCTAssertEqual(vm.layout.map(\.pids), [[1, 2], [3], [4]])
+        XCTAssertTrue(vm.plays([3], with: 1))
+        XCTAssertTrue(vm.isChanging([3]))
+        await waitUntil { vm.layout.map(\.pids) == [[1, 2, 3], [4]] }
+        XCTAssertFalse(vm.isChanging([3]))
+    }
+
+    @MainActor
+    func testASecondTapOnTheSameRowTakesTheFirstBack() async {
+        let (_, mock, vm) = house()
+
+        vm.toggle([3], with: 1)
+        vm.toggle([3], with: 1)
+
+        XCTAssertFalse(vm.plays([3], with: 1))
+        await waitUntil { vm.currentSet?.group != nil }
         XCTAssertTrue(mock.calls.isEmpty)
     }
 

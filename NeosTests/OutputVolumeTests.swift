@@ -49,6 +49,16 @@ final class OutputVolumeTests: XCTestCase {
         XCTAssertEqual(state.volume, 5)
     }
 
+    func testThePlayersVolumeLeavesZone2AsItIs() async {
+        state.setReceiverZones(ReceiverZones(mainZoneOn: true, zone2On: true, zone2Volume: 40, zone2Muted: false))
+
+        player.setVolume(10)
+
+        await waitUntil { self.mock.calls.count == 2 }
+        XCTAssertEqual(Set(mock.calls), ["setVolume:1:10", "setVolume:2:5"])
+        XCTAssertEqual(state.receiverZones?.zone2Volume, 40)
+    }
+
     func testAStepStartsFromTheGroupsVolume() {
         player.stepVolume(by: -5)
         XCTAssertEqual(state.outputVolume, 45)
