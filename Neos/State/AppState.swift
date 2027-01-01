@@ -50,6 +50,8 @@ final class AppState: StateUpdater {
     /// GIDs of multi-room groups (members stay listed). Empty until classified, so groups
     /// collapse by default.
     var multiRoomGroupIDs: Set<Int> = []
+    /// By gid, the speakers of each group formed from this app.
+    private var groupsMadeHere: [Int: Set<Int>] = [:]
     /// Stereo and surround seats by pid, read over UPnP; the CLI may list such a pair as one player.
     var pairMemberships: [Int: PairMembership] = [:]
     /// Names the devices hold for their multi-room zones, by gid; the HEOS app's presets set them.
@@ -80,6 +82,8 @@ final class AppState: StateUpdater {
     // Per-speaker volume (by pid), for individual sliders in a multi-room group.
     var playerVolumes: [Int: Int] = [:]
     var adjustingVolumePIDs: Set<Int> = []
+    /// By gid: what a group goes back to after its volume was taken down.
+    var volumeBalances: [Int: VolumeBalance] = [:]
 
     // Browse (forwarded from sub-state)
     var musicSources: [MusicSource] {
@@ -135,6 +139,8 @@ final class AppState: StateUpdater {
     /// Called for every device discovery reports, so a remembered speaker can reconnect on its own.
     @ObservationIgnored var onDeviceDiscovered: ((DiscoveredDevice) -> Void)?
     @ObservationIgnored var onAccountReported: ((String?) -> Void)?
+    /// The groups are no longer what they were.
+    @ObservationIgnored var onGroupsChanged: (() -> Void)?
     /// A raw stream's address is worth reading now, without waiting out the retry gaps.
     @ObservationIgnored var onTrackMetadataWanted: (() -> Void)?
     /// The speaker plays the radio that was asked for here.
@@ -179,16 +185,14 @@ final class AppState: StateUpdater {
             .hidingKnownFollowers(knownFollowerSerials, names: knownFollowerNames)
     }
 
-    /// The room name the device reported for its pair, else the group name when the player leads a
-    /// *collapsed* group, else its own name.
+    /// The name given here to its pair, else the room name the device reported for it, else the group name when
+    /// the player leads a *collapsed* group, else its own name.
     func displayName(for player: Player) -> String {
-        if let roomName = pairMemberships[player.pid]?.roomName {
-            return roomName
+        let pair = groups.group(ledBy: player.pid).flatMap { multiRoomGroupIDs.contains($0.gid) ? nil : $0 }
+        if let pair, let alias = groupAliases[GroupNameStore.key(for: pair)] {
+            return alias
         }
-        if let group = groups.group(ledBy: player.pid), !multiRoomGroupIDs.contains(group.gid) {
-            return group.collapsedDisplayName
-        }
-        return player.name
+        return pairMemberships[player.pid]?.roomName ?? pair?.collapsedDisplayName ?? player.name
     }
 
     /// A group member's name; a pair leader shows its room name.
@@ -214,12 +218,7 @@ final class AppState: StateUpdater {
 
     /// Where the music goes: the multi-room group's name, else the selection's display name.
     var playbackTargetName: String? {
-        guard let player = selectedPlayer else { return nil }
-        if let group = groups.first(where: { $0.players.contains { $0.pid == player.pid } }),
-           multiRoomGroupIDs.contains(group.gid) {
-            return displayName(for: group)
-        }
-        return displayName(for: player)
+        currentGroup.map { displayName(for: $0) } ?? selectedPlayerDisplayName
     }
 
     /// The name chosen here for this set of speakers, else the one the devices hold for the zone,
@@ -231,7 +230,10 @@ final class AppState: StateUpdater {
         if let zoneName = zoneNames[group.gid], !zoneName.isEmpty {
             return zoneName
         }
-        return group.name
+        guard group.name == group.players.map(\.name).joined(separator: " + ") else { return group.name }
+        // HEOS spells out both halves of a pair.
+        let halves = Set(group.players.map(\.pid).filter { pairMemberships[$0].map { $0.isChannelSeat && $0.role == .follower } ?? false })
+        return group.players.filter { !halves.contains($0.pid) }.map { displayName(for: $0) }.joined(separator: " + ")
     }
 
     var isPlaying: Bool { playback.isPlaying }
@@ -280,12 +282,16 @@ final class AppState: StateUpdater {
     }
 
     func setGroups(_ groups: [SpeakerGroup]) {
-        // Only drop the classification when the group set changes, so a plain reload
-        // (e.g. opening settings) doesn't wipe the current pair/multi-room split.
-        if Set(groups.map(\.gid)) != Set(self.groups.map(\.gid)) {
-            self.multiRoomGroupIDs = []
+        guard groups != self.groups else { return }
+        let known = Set(self.groups.map(\.gid))
+        // Speakers take a while to say whether they are a pair. Until then, a group named after each of them shows them all.
+        let arrived = groups.filter { group in
+            !known.contains(group.gid) && group.players.allSatisfy { group.name.contains($0.name) }
+                && !isRememberedPair(group) && !hasPairedSpeaker(group)
         }
+        multiRoomGroupIDs = multiRoomGroupIDs.intersection(groups.map(\.gid)).union(arrived.map(\.gid))
         self.groups = groups
+        onGroupsChanged?()
     }
 
     func setPairMemberships(_ memberships: [Int: PairMembership]) {
@@ -298,17 +304,45 @@ final class AppState: StateUpdater {
 
     /// An empty alias forgets the set's name.
     func setGroupAlias(_ alias: String, for group: SpeakerGroup) {
-        let key = GroupNameStore.key(for: group)
-        if alias.isEmpty {
-            groupAliases.removeValue(forKey: key)
-        } else {
-            groupAliases[key] = alias
-        }
+        setGroupAlias(alias, key: GroupNameStore.key(for: group))
+    }
+
+    func forgetGroupAlias(of pids: Set<Int>) {
+        setGroupAlias("", key: GroupNameStore.key(for: pids))
+    }
+
+    private func setGroupAlias(_ alias: String, key: String) {
+        groupAliases[key] = alias.isEmpty ? nil : alias
         guard persistsDiscoveryCaches else { return }
         GroupNameStore.save(groupAliases)
     }
 
+    /// A group made here of separate speakers. Its name and its speakers' balance are no longer the previous one's.
+    func noteMultiRoomGroup(_ group: SpeakerGroup) {
+        groupsMadeHere[group.gid] = Set(group.players.map(\.pid))
+        multiRoomGroupIDs.insert(group.gid)
+        zoneNames[group.gid] = nil
+    }
+
+    private func isRememberedPair(_ group: SpeakerGroup) -> Bool {
+        group.members.allSatisfy { member in
+            let serial = players.first { $0.pid == member.pid }?.serial ?? ""
+            return knownFollowerNames.contains(member.name) || knownFollowerSerials.contains(serial)
+        }
+    }
+
+    private func hasPairedSpeaker(_ group: SpeakerGroup) -> Bool {
+        group.players.contains { pairMemberships[$0.pid].map { $0.channel != normalAudioChannel } ?? false }
+    }
+
     func setMultiRoomGroups(_ gids: Set<Int>, unconfirmed: Set<Int>) {
+        // A stereo pair grouped with another room reads as a pair by its channels.
+        let madeHere = groups.filter { groupsMadeHere[$0.gid] == Set($0.players.map(\.pid)) }.map(\.gid)
+        let unread = groups.filter { unconfirmed.contains($0.gid) }
+        let rememberedPairs = Set(unread.filter(isRememberedPair).map(\.gid))
+        // Listing both halves of a pair does less harm than hiding a room.
+        let roomsAfterAll = unread.filter { !rememberedPairs.contains($0.gid) && !hasPairedSpeaker($0) }.map(\.gid)
+        let gids = gids.union(madeHere).union(roomsAfterAll)
         self.multiRoomGroupIDs = gids
         guard persistsDiscoveryCaches else { return }
         // No groups means no pair: clear the caches so an ungrouped speaker reappears in discovery.
@@ -319,10 +353,8 @@ final class AppState: StateUpdater {
             FollowerCache.clear()
             return
         }
-        // A wrong entry hides a real speaker from discovery, so only groups whose channels we
-        // actually read may feed the caches. `gids` alone still drives the collapse on screen:
-        // an unconfirmed group stays collapsed there, it just never gets remembered as a pair.
-        let evidenced = gids.union(unconfirmed)
+        // A wrong entry hides a real speaker from discovery: only channels actually read feed the caches.
+        let evidenced = gids.union(unconfirmed.subtracting(rememberedPairs))
         // Remember this system's stereo/surround followers so the next launch hides them pre-connect.
         let followers = groups.collapsedFollowerSerials(players: players, expanded: evidenced)
         knownFollowerSerials = followers
@@ -470,8 +502,9 @@ final class AppState: StateUpdater {
     }
 
     func setVolume(_ level: Int) {
-        guard !isAdjustingVolume else { return }
+        guard !isAdjustingVolume, selectedPlayerID.map(adjustingVolumePIDs.contains) != true else { return }
         playback.volume = level
+        if let pid = selectedPlayerID { playerVolumes[pid] = level }
     }
 
     func setMuted(_ muted: Bool) {
@@ -567,7 +600,7 @@ final class AppState: StateUpdater {
     }
 
     func setPlayerVolume(pid: Int, level: Int) {
-        guard !adjustingVolumePIDs.contains(pid) else { return }
+        guard !adjustingVolumePIDs.contains(pid), !(isAdjustingVolume && pid == selectedPlayerID) else { return }
         self.playerVolumes[pid] = level
     }
 

@@ -6,10 +6,13 @@ struct NowPlayingToolbar: View {
     let playerVM: PlayerViewModel
     let browseVM: BrowseViewModel
     let searchVM: SearchViewModel
-    /// Where the bar can open the speakers itself; the Mac has a page for them.
+    let speakerVM: SpeakerListViewModel
+    let groupVM: GroupViewModel
+    /// The iPad opens its sheet; without it the speakers show over the bar.
     var showSpeakers: (() -> Void)?
 
     @State private var isArtworkHovered = false
+    @State private var showsSpeakersPopover = false
 
     // MARK: - Cross-Link Navigation
 
@@ -186,34 +189,38 @@ struct NowPlayingToolbar: View {
     @ViewBuilder
     private func speakerTarget(_ target: String, showsName: Bool) -> some View {
         let label = HStack(spacing: DS.Spacing.xs) {
-            Image(systemName: DS.Icons.speaker)
-                .font(DS.IconFont.sm)
+            Image(systemName: state.currentGroup == nil ? DS.Icons.speaker : DS.Icons.speakerGrouped)
+                .font(DS.IconFont.md)
             if showsName {
-                Text(target)
+                Text(state.shortPlaybackTargetName ?? target)
                     .typography(.secondary)
                     .lineLimit(1)
             }
         }
         .foregroundStyle(DS.Colors.textSecondary)
         .frame(maxWidth: showsName ? 240 : nil, alignment: .trailing)
-        .help("Playing on \(target)")
 
-        if let showSpeakers {
-            Button(action: showSpeakers) {
-                label
-                    .frame(minWidth: DS.HitTarget.button, minHeight: DS.HitTarget.button)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Playing on \(target)")
-            .accessibilityHint("Shows the speakers")
-            .accessibilityIdentifier(AccessibilityID.Player.speakerName)
-        } else {
+        Button(action: showSpeakers ?? { showsSpeakersPopover.toggle() }) {
             label
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Playing on \(target)")
-                .accessibilityIdentifier(AccessibilityID.Player.speakerName)
+                .hitTarget()
         }
+        .buttonStyle(.plain)
+        .help("Playing on \(target)")
+        .accessibilityLabel("Playing on \(target)")
+        .accessibilityHint("Shows the speakers")
+        .accessibilityIdentifier(AccessibilityID.Player.speakerName)
+        .popover(isPresented: $showsSpeakersPopover, arrowEdge: .top) { speakersPopover }
+    }
+
+    private var speakersPopover: some View {
+        ScrollView {
+            SpeakersPanel(state: state, playerVM: playerVM, speakerVM: speakerVM, groupVM: groupVM, style: .popover)
+                .padding(.bottom, DS.Spacing.lg)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(width: 340)
+        .frame(maxHeight: 620)
+        .accessibilityIdentifier(AccessibilityID.Group.popover)
     }
 
     /// The Mac opens its panel; iPhone and iPad show the queue in the player.

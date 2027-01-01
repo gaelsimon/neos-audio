@@ -102,7 +102,10 @@ struct MainWindowView: View {
         VStack(spacing: 0) {
             if showsContent && !showConnectedSplash {
                 // Transport is dead while reconnecting; dim it rather than let commands time out.
-                NowPlayingToolbar(state: state, playerVM: playerVM, browseVM: browseVM, searchVM: searchVM)
+                NowPlayingToolbar(
+                    state: state, playerVM: playerVM, browseVM: browseVM, searchVM: searchVM,
+                    speakerVM: speakerVM, groupVM: container.groupVM
+                )
                     .disabled(!state.isConnected)
                     .opacity(state.isConnected ? 1 : 0.5)
             }

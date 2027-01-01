@@ -245,16 +245,10 @@ enum AccessibilityID {
     // MARK: - Group Management
 
     enum Group {
-        static let manageButton = "group.manageButton"
-        static let popover = "group.popover"
-        static let createButton = "group.createButton"
         static let refreshButton = "group.refreshButton"
-        static let editor = "group.editor"
-
-        /// "Group…" on a speaker's row, or "Edit" on the group it leads.
-        static func groupButton(_ pid: Int) -> String {
-            "group.groupButton.\(pid)"
-        }
+        static let current = "group.current"
+        static let popover = "group.popover"
+        static let everywhere = "group.everywhere"
 
         static func ungroupButton(_ gid: Int) -> String {
             "group.ungroupButton.\(gid)"
@@ -268,8 +262,17 @@ enum AccessibilityID {
             "group.nameField.\(gid)"
         }
 
+        /// The mark that adds a speaker to the music or takes it out.
         static func memberToggle(_ pid: Int) -> String {
             "group.memberToggle.\(pid)"
+        }
+
+        static func speakerVolume(_ pid: Int) -> String {
+            "group.speakerVolume.\(pid)"
+        }
+
+        static func saved(_ name: String) -> String {
+            "group.saved.\(name)"
         }
     }
 

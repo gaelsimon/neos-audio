@@ -20,7 +20,9 @@ struct DestinationView: View {
                 homeVM: container.homeVM, localServersVM: container.localServersVM
             )
         case .ampSettings:
-            AmpSettingsView(state: state, speakerVM: container.speakerVM, groupVM: container.groupVM)
+            AmpSettingsView(
+                state: state, playerVM: container.playerVM, speakerVM: container.speakerVM, groupVM: container.groupVM
+            )
         }
     }
 }

@@ -34,270 +34,357 @@ final class GroupViewModelTests: XCTestCase {
         XCTAssertFalse(vm.isLoadingGroups)
     }
 
-    // MARK: - createGroup
+    // MARK: - Joining and leaving
 
+    /// Study leads the kitchen; the bedroom and the attic play on their own. Study is the chosen speaker.
     @MainActor
-    func testCreateGroupGuardsEmptyMembers() async {
+    private func house(_ groups: [SpeakerGroup]? = nil) -> (AppState, MockAudioService, GroupViewModel) {
         let state = AppState()
+        state.persistsDiscoveryCaches = false
+        state.players = ["Study", "Kitchen", "Bedroom", "Attic"].enumerated().map { Player(pid: $0.offset + 1, name: $0.element) }
+        state.groups = groups ?? [group(1, 2)]
+        state.multiRoomGroupIDs = Set(state.groups.map(\.gid))
+        state.selectedPlayerID = 1
         let mock = MockAudioService()
-        let vm = GroupViewModel(service: mock, state: state)
+        mock.groups = state.groups
+        return (state, mock, GroupViewModel(service: mock, state: state, tapDelay: .zero, settleDelay: .zero))
+    }
 
-        vm.selectedMemberPIDs = []
-        vm.createGroup(leaderPID: 1)
-
-        await yieldForTask()
-        let calls = mock.calls
-        XCTAssertFalse(calls.contains(where: { $0.hasPrefix("createGroup") }))
+    private func group(_ leader: Int, _ companions: Int...) -> SpeakerGroup {
+        let names = [1: "Study", 2: "Kitchen", 3: "Bedroom", 4: "Attic"]
+        let pids = [leader] + companions
+        return SpeakerGroup(
+            gid: leader, name: pids.compactMap { names[$0] }.joined(separator: " + "),
+            players: pids.map { GroupPlayer(name: names[$0] ?? "", pid: $0, role: $0 == leader ? .leader : .member) }
+        )
     }
 
     @MainActor
-    func testCreateGroupExcludesLeaderFromMembers() async {
-        let state = AppState()
-        let mock = MockAudioService()
-        let vm = GroupViewModel(service: mock, state: state)
-
-        vm.selectedMemberPIDs = [1, 2, 3]
-        vm.createGroup(leaderPID: 1)
-
-        await yieldForTask()
-        let calls = mock.calls
-        // Should have called createGroup with leader 1 and members [2, 3] (1 excluded)
-        XCTAssertTrue(calls.contains(where: { $0.hasPrefix("createGroup:1:") }))
-        XCTAssertFalse(vm.isCreatingGroup)
+    private func setGroups(_ mock: MockAudioService) -> [String] {
+        mock.calls.filter { $0.hasPrefix("createGroup") || $0.hasPrefix("ungroup") }
     }
 
     @MainActor
-    func testCreateGroupGuardsOnlyLeaderInMembers() async {
-        let state = AppState()
-        let mock = MockAudioService()
-        let vm = GroupViewModel(service: mock, state: state)
+    func testJoiningKeepsTheSpeakersAlreadyInTheGroup() async {
+        let (state, mock, vm) = house()
+        mock.groupsAfterSetGroup = [group(1, 2, 3)]
 
-        // Only the leader is selected; filtering it out leaves empty
-        vm.selectedMemberPIDs = [1]
-        vm.createGroup(leaderPID: 1)
+        vm.join([3], to: 1)
 
-        await yieldForTask()
-        let calls = mock.calls
-        XCTAssertFalse(calls.contains(where: { $0.hasPrefix("createGroup") }))
+        await waitUntil { vm.currentSet?.changingPIDs.isEmpty == true }
+        XCTAssertEqual(mock.calls.prefix(2), ["createGroup:1:[2, 3]", "getGroups"])
+        XCTAssertEqual(vm.currentSet?.pids, [1, 2, 3])
+        XCTAssertNil(state.error)
     }
 
     @MainActor
-    func testCreateGroupClearsSelectionOnSuccess() async {
-        let state = AppState()
-        let mock = MockAudioService()
-        let vm = GroupViewModel(service: mock, state: state)
+    func testASpeakerShowsInTheGroupBeforeTheDevicesAnswer() {
+        let (_, mock, vm) = house()
 
-        vm.selectedMemberPIDs = [1, 2]
-        vm.createGroup(leaderPID: 1)
+        vm.join([3], to: 1)
 
-        await yieldForTask()
-        XCTAssertTrue(vm.selectedMemberPIDs.isEmpty)
+        XCTAssertEqual(vm.currentSet?.pids, [1, 2, 3])
+        XCTAssertEqual(vm.currentSet?.changingPIDs, [3])
+        XCTAssertTrue(mock.calls.isEmpty)
     }
 
     @MainActor
-    func testCreateGroupRefreshesSpeakersOnSuccess() async {
-        let state = AppState()
-        let mock = MockAudioService()
-        let vm = GroupViewModel(service: mock, state: state)
+    func testTapsInARowGoOutAsOneCommand() async {
+        let (_, mock, vm) = house([])
+        mock.groupsAfterSetGroup = [group(1, 2, 3, 4)]
 
-        vm.selectedMemberPIDs = [2]
-        vm.createGroup(leaderPID: 1)
+        vm.join([2], to: 1)
+        vm.join([3], to: 1)
+        vm.join([4], to: 1)
 
-        await waitUntil { !vm.isCreatingGroup && !vm.isLoadingGroups }
-        XCTAssertEqual(mock.calls, ["createGroup:1:[2]", "refreshSpeakers"])
-    }
-
-    // MARK: - loadGroups
-
-    @MainActor
-    func testLoadGroupsUpdatesState() async {
-        let state = AppState()
-        let mock = MockAudioService()
-        let group = SpeakerGroup(gid: 10, name: "Living", players: [])
-        mock.groups = [group]
-        let vm = GroupViewModel(service: mock, state: state)
-
-        vm.loadGroups()
-
-        await yieldForTask()
-        XCTAssertEqual(state.groups.count, 1)
-        XCTAssertEqual(state.groups[0].gid, 10)
-        XCTAssertFalse(vm.isLoadingGroups)
-    }
-
-    // MARK: - ungroup
-
-    @MainActor
-    func testUngroupCallsService() async {
-        let state = AppState()
-        let mock = MockAudioService()
-        let vm = GroupViewModel(service: mock, state: state)
-
-        vm.ungroup(pid: 5)
-
-        await yieldForTask()
-        let calls = mock.calls
-        XCTAssertTrue(calls.contains("ungroup:5"))
-        XCTAssertFalse(vm.isUngrouping)
+        await waitUntil { vm.currentSet?.changingPIDs.isEmpty == true }
+        let sent = setGroups(mock)
+        XCTAssertEqual(sent, ["createGroup:1:[2, 3, 4]"])
     }
 
     @MainActor
-    func testUngroupSetsErrorOnFailure() async {
-        let state = AppState()
-        let mock = MockAudioService()
+    func testATapTakenBackSendsNothing() async {
+        let (state, mock, vm) = house()
+
+        vm.join([3], to: 1)
+        vm.leave(3)
+
+        await waitUntil { vm.currentSet?.group != nil }
+        XCTAssertTrue(mock.calls.isEmpty)
+        XCTAssertNil(state.error)
+    }
+
+    @MainActor
+    func testLeavingSendsTheOthers() async {
+        let (_, mock, vm) = house([group(1, 2, 3)])
+        mock.groupsAfterSetGroup = [group(1, 3)]
+
+        vm.leave(2)
+
+        await waitUntil { vm.currentSet?.group != nil }
+        let sent = setGroups(mock)
+        XCTAssertEqual(sent, ["createGroup:1:[3]"])
+    }
+
+    @MainActor
+    func testTheLastOneToLeaveEndsTheGroup() async {
+        let (state, mock, vm) = house()
+        mock.groupsAfterSetGroup = []
+
+        vm.leave(2)
+
+        await waitUntil { mock.calls.contains("refreshSpeakers") }
+        XCTAssertEqual(mock.calls.first, "ungroup:1")
+        XCTAssertEqual(vm.sets.map(\.pids), [[1], [2], [3], [4]])
+        XCTAssertNil(state.error)
+    }
+
+    /// The group keeps a speaker it was asked to drop: this used to pass for a success.
+    @MainActor
+    func testASpeakerTheDevicesKeepIsReported() async {
+        let (state, mock, vm) = house([group(1, 2, 3)])
+        mock.createGroupError = NSError(domain: "test", code: 1)
+
+        vm.leave(2)
+
+        await waitUntil { state.error != nil }
+        XCTAssertEqual(state.error, .groupFailed("Still in the group: Kitchen"))
+        XCTAssertEqual(vm.currentSet?.pids, [1, 2, 3])
+    }
+
+    @MainActor
+    func testASpeakerThatDidNotJoinIsNamedAndGoesBack() async {
+        let (state, mock, vm) = house()
+        mock.groupsAfterSetGroup = [group(1, 2, 3)]
+
+        vm.groupEverySpeaker(with: 1)
+
+        await waitUntil { state.error != nil }
+        XCTAssertEqual(state.error, .groupFailed("Could not join: Attic"))
+        XCTAssertEqual(vm.currentSet?.pids, [1, 2, 3])
+        XCTAssertEqual(vm.currentSet?.changingPIDs, [])
+    }
+
+    /// The amp often refuses or times out a set_group it then carries out.
+    @MainActor
+    func testARefusalIsForgottenWhenTheGroupFormedAnyway() async {
+        let (state, mock, vm) = house()
+        mock.createGroupError = NSError(domain: "test", code: 1)
+        mock.groupsAfterSetGroup = [group(1, 2, 3)]
+
+        vm.join([3], to: 1)
+
+        await waitUntil { mock.calls.contains("refreshSpeakers") }
+        XCTAssertNil(state.error)
+        XCTAssertEqual(vm.currentSet?.pids, [1, 2, 3])
+    }
+
+    @MainActor
+    func testAnErrorIsReportedWhenTheGroupsCannotBeReadBack() async {
+        let (state, mock, vm) = house()
+        mock.createGroupError = NSError(domain: "test", code: 1, userInfo: [NSLocalizedDescriptionKey: "Timed out"])
+        mock.getGroupsError = NSError(domain: "test", code: 2)
+
+        vm.join([3], to: 1)
+
+        await waitUntil { state.error != nil }
+        XCTAssertEqual(state.error, .groupFailed("Timed out"))
+        XCTAssertEqual(vm.currentSet?.pids, [1, 2])
+    }
+
+    @MainActor
+    func testAGroupJustFormedIsNotTakenForAPair() async {
+        let (state, mock, vm) = house([])
+        mock.groupsAfterSetGroup = [group(1, 2)]
+
+        vm.join([2], to: 1)
+        await waitUntil { vm.currentSet?.group != nil }
+        // A pair among the speakers makes the channels read as one.
+        state.setMultiRoomGroups([], unconfirmed: [])
+
+        XCTAssertEqual(state.multiRoomGroupIDs, [1])
+    }
+
+    @MainActor
+    func testThePreviousNameOfTheZoneDoesNotOutliveItsSpeakers() async {
+        let (state, mock, vm) = house()
+        state.setZoneNames([1: "Downstairs"])
+        mock.groupsAfterSetGroup = [group(1, 2, 3)]
+
+        vm.join([3], to: 1)
+
+        await waitUntil { vm.currentSet?.group != nil && vm.currentSet?.pids.count == 3 }
+        XCTAssertEqual(vm.currentSet.map(vm.name(of:)), "Study + Kitchen + Bedroom")
+    }
+
+    @MainActor
+    func testTheChosenSpeakerLeavingHandsOverToTheLeader() {
+        let (state, _, vm) = house()
+        state.selectedPlayerID = 2
+        var chosen: [Int] = []
+        vm.onSpeakerChosen = { chosen.append($0.pid) }
+
+        vm.leave(2)
+
+        XCTAssertEqual(chosen, [1])
+    }
+
+    @MainActor
+    func testAnotherSpeakerLeavingChoosesNobody() {
+        let (_, _, vm) = house()
+        vm.onSpeakerChosen = { _ in XCTFail("The chosen speaker did not move") }
+
+        vm.leave(2)
+    }
+
+    @MainActor
+    func testAWholeGroupCanJoinAnother() async {
+        let (_, mock, vm) = house([group(1, 2), group(3, 4)])
+        mock.groupsAfterSetGroup = [group(1, 2, 3, 4)]
+
+        vm.join([3, 4], to: 1)
+
+        await waitUntil { vm.sets.count == 1 && vm.currentSet?.group != nil }
+        let sent = setGroups(mock)
+        XCTAssertEqual(sent, ["createGroup:1:[2, 3, 4]"])
+    }
+
+    @MainActor
+    func testTheLastGroupAskedForWinsASpeaker() async {
+        let (_, mock, vm) = house([])
+        mock.groupsAfterSetGroup = [group(2, 3)]
+
+        vm.join([3], to: 1)
+        vm.join([3], to: 2)
+
+        await waitUntil { mock.calls.contains("refreshSpeakers") }
+        let sent = setGroups(mock)
+        XCTAssertEqual(sent, ["createGroup:2:[3]"])
+    }
+
+    // MARK: - Ungrouping
+
+    @MainActor
+    func testUngroupingIsConfirmedByTheDevices() async {
+        let (state, mock, vm) = house()
         mock.ungroupError = NSError(domain: "test", code: 1)
-        mock.groups = [formedGroup(leader: 5, members: [6])]
-        let vm = GroupViewModel(service: mock, state: state, groupSettleDelay: .zero)
+        mock.groupsAfterSetGroup = []
 
-        vm.ungroup(pid: 5)
+        vm.ungroup(leader: 1)
 
-        await waitUntil { !vm.isUngrouping }
-        XCTAssertNotNil(state.error)
+        await waitUntil { mock.calls.contains("refreshSpeakers") }
+        XCTAssertNil(state.error)
+        XCTAssertTrue(state.groups.isEmpty)
     }
 
-    // MARK: - set_group answered with an error while the group formed
+    @MainActor
+    func testAGroupThatStaysIsReported() async {
+        let (state, mock, vm) = house()
+        mock.ungroupError = NSError(domain: "test", code: 1)
+
+        vm.ungroup(leader: 1)
+
+        await waitUntil { state.error != nil }
+        XCTAssertEqual(state.error, .groupFailed("Still in the group: Kitchen"))
+    }
+
+    @MainActor
+    func testAPairListedAsAGroupCanBeSplit() async {
+        let (state, mock, vm) = house()
+        state.multiRoomGroupIDs = []
+        mock.groupsAfterSetGroup = []
+
+        vm.ungroup(leader: 1)
+
+        await waitUntil { mock.calls.contains("refreshSpeakers") }
+        XCTAssertEqual(mock.calls.first, "ungroup:1")
+    }
+
+    // MARK: - Saved groups
+
+    @MainActor
+    func testANamedGroupIsOfferedAgainOnceItsSpeakersAreApart() {
+        let (state, _, vm) = house([])
+        state.setGroupAlias("Evening", for: group(1, 2, 3))
+
+        XCTAssertEqual(vm.currentSet.map(vm.savedGroups(for:)), [.init(name: "Evening", pids: [1, 2, 3])])
+    }
+
+    @MainActor
+    func testTheGroupPlayingIsNotOffered() {
+        let (state, _, vm) = house()
+        state.setGroupAlias("Downstairs", for: group(1, 2))
+
+        XCTAssertEqual(vm.currentSet.map(vm.savedGroups(for:)), [])
+    }
+
+    /// The queue stays with its speaker, so a set without it would play something else.
+    @MainActor
+    func testAGroupWithoutTheLeaderIsNotOffered() {
+        let (state, _, vm) = house()
+        state.setGroupAlias("Upstairs", for: group(3, 4))
+
+        XCTAssertEqual(vm.currentSet.map(vm.savedGroups(for:)), [])
+    }
+
+    @MainActor
+    func testAGroupWithASpeakerThatIsGoneIsNotOffered() {
+        let (state, _, vm) = house([])
+        state.setGroupAlias("Garden", for: group(1, 9))
+
+        XCTAssertEqual(vm.currentSet.map(vm.savedGroups(for:)), [])
+    }
+
+    @MainActor
+    func testRegroupingGivesTheSavedSpeakersToTheLeader() async {
+        let (_, mock, vm) = house()
+        mock.groupsAfterSetGroup = [group(1, 3, 4)]
+
+        vm.regroup(.init(name: "Evening", pids: [1, 3, 4]), with: 1)
+
+        await waitUntil { mock.calls.contains("refreshSpeakers") }
+        XCTAssertEqual(mock.calls.first, "createGroup:1:[3, 4]")
+    }
+
+    @MainActor
+    func testASavedGroupCanBeForgotten() {
+        let (state, _, vm) = house([])
+        state.setGroupAlias("Evening", for: group(1, 2, 3))
+
+        vm.forget(.init(name: "Evening", pids: [1, 2, 3]))
+
+        XCTAssertTrue(state.groupAliases.isEmpty)
+    }
+
+    // MARK: - Names
+
+    @MainActor
+    func testASetIsNamedAfterItsSpeakersUntilTheDevicesNameIt() {
+        let (_, _, vm) = house()
+        vm.join([3], to: 1)
+
+        XCTAssertEqual(vm.currentSet.map(vm.name(of:)), "Study + Kitchen + Bedroom")
+        XCTAssertEqual(vm.currentSet.map(vm.shortName(of:)), "Study + 2")
+    }
+
+    @MainActor
+    func testASavedNameComesBackWithItsSpeakers() {
+        let (state, _, vm) = house()
+        state.setGroupAlias("Evening", for: group(1, 2, 3))
+
+        vm.join([3], to: 1)
+
+        XCTAssertEqual(vm.currentSet.map(vm.shortName(of:)), "Evening")
+        XCTAssertEqual(vm.currentSet.map(vm.isNamed), true)
+    }
+
+    // MARK: - renameGroup
 
     private func formedGroup(leader: Int, members: [Int]) -> SpeakerGroup {
         SpeakerGroup(gid: leader, name: "Den + Bath", players:
             [GroupPlayer(name: "Den", pid: leader, role: .leader)]
             + members.map { GroupPlayer(name: "Bath \($0)", pid: $0, role: .member) })
     }
-
-    @MainActor
-    func testCreateGroupErrorIsSwallowedWhenTheGroupFormedAnyway() async {
-        let state = AppState()
-        let mock = MockAudioService()
-        mock.createGroupError = NSError(domain: "test", code: 1)
-        mock.groups = [formedGroup(leader: 1, members: [2])]
-        let vm = GroupViewModel(service: mock, state: state, groupSettleDelay: .zero)
-
-        vm.selectedMemberPIDs = [2]
-        vm.createGroup(leaderPID: 1)
-
-        await waitUntil { !vm.isCreatingGroup }
-        XCTAssertNil(state.error)
-        XCTAssertTrue(vm.selectedMemberPIDs.isEmpty)
-        XCTAssertEqual(state.groups.map(\.gid), [1])
-    }
-
-    @MainActor
-    func testCreateGroupRefreshesSpeakersWhenTheGroupFormedAnyway() async {
-        let state = AppState()
-        let mock = MockAudioService()
-        mock.createGroupError = NSError(domain: "test", code: 1)
-        mock.groups = [formedGroup(leader: 1, members: [2])]
-        let vm = GroupViewModel(service: mock, state: state, groupSettleDelay: .zero)
-
-        vm.selectedMemberPIDs = [2]
-        vm.createGroup(leaderPID: 1)
-
-        await waitUntil { !vm.isCreatingGroup && !vm.isLoadingGroups }
-        XCTAssertTrue(mock.calls.contains("refreshSpeakers"))
-    }
-
-    @MainActor
-    func testCreateGroupErrorIsReportedWhenNoGroupFormed() async {
-        let state = AppState()
-        let mock = MockAudioService()
-        mock.createGroupError = NSError(domain: "test", code: 1)
-        let vm = GroupViewModel(service: mock, state: state, groupSettleDelay: .zero)
-
-        vm.selectedMemberPIDs = [2]
-        vm.createGroup(leaderPID: 1)
-
-        await waitUntil { !vm.isCreatingGroup }
-        XCTAssertNotNil(state.error)
-        XCTAssertEqual(vm.selectedMemberPIDs, [2])
-    }
-
-    @MainActor
-    func testCreateGroupErrorIsReportedWhenAnotherLeaderFormedIt() async {
-        let state = AppState()
-        let mock = MockAudioService()
-        mock.createGroupError = NSError(domain: "test", code: 1)
-        mock.groups = [formedGroup(leader: 2, members: [1])]
-        let vm = GroupViewModel(service: mock, state: state, groupSettleDelay: .zero)
-
-        vm.selectedMemberPIDs = [2]
-        vm.createGroup(leaderPID: 1)
-
-        await waitUntil { !vm.isCreatingGroup }
-        XCTAssertNotNil(state.error)
-    }
-
-    @MainActor
-    func testUngroupErrorIsSwallowedWhenTheGroupIsGone() async {
-        let state = AppState()
-        let mock = MockAudioService()
-        mock.ungroupError = NSError(domain: "test", code: 1)
-        state.groups = [formedGroup(leader: 5, members: [6])]
-        let vm = GroupViewModel(service: mock, state: state, groupSettleDelay: .zero)
-
-        vm.ungroup(pid: 5)
-
-        await waitUntil { !vm.isUngrouping }
-        XCTAssertNil(state.error)
-        XCTAssertTrue(state.groups.isEmpty)
-    }
-
-    @MainActor
-    func testUngroupRefreshesSpeakersOnSuccess() async {
-        let state = AppState()
-        let mock = MockAudioService()
-        let vm = GroupViewModel(service: mock, state: state)
-
-        vm.ungroup(pid: 5)
-
-        await waitUntil { !vm.isUngrouping && !vm.isLoadingGroups }
-        XCTAssertEqual(mock.calls, ["ungroup:5", "refreshSpeakers"])
-    }
-
-    @MainActor
-    func testUngroupRefreshesSpeakersWhenTheGroupIsGone() async {
-        let state = AppState()
-        let mock = MockAudioService()
-        mock.ungroupError = NSError(domain: "test", code: 1)
-        state.groups = [formedGroup(leader: 5, members: [6])]
-        let vm = GroupViewModel(service: mock, state: state, groupSettleDelay: .zero)
-
-        vm.ungroup(pid: 5)
-
-        await waitUntil { !vm.isUngrouping && !vm.isLoadingGroups }
-        XCTAssertTrue(mock.calls.contains("refreshSpeakers"))
-    }
-
-    @MainActor
-    func testCreateGroupErrorIsReportedWhenTheGroupsCannotBeReRead() async {
-        let state = AppState()
-        let mock = MockAudioService()
-        mock.createGroupError = NSError(domain: "test", code: 1)
-        mock.getGroupsError = NSError(domain: "test", code: 2)
-        let vm = GroupViewModel(service: mock, state: state, groupSettleDelay: .zero)
-
-        vm.selectedMemberPIDs = [2]
-        vm.createGroup(leaderPID: 1)
-
-        await waitUntil { !vm.isCreatingGroup }
-        XCTAssertNotNil(state.error)
-    }
-
-    @MainActor
-    func testUngroupErrorIsReportedWhenTheGroupsCannotBeReRead() async {
-        let state = AppState()
-        let mock = MockAudioService()
-        mock.ungroupError = NSError(domain: "test", code: 1)
-        mock.getGroupsError = NSError(domain: "test", code: 2)
-        state.groups = [formedGroup(leader: 5, members: [6])]
-        let vm = GroupViewModel(service: mock, state: state, groupSettleDelay: .zero)
-
-        vm.ungroup(pid: 5)
-
-        await waitUntil { !vm.isUngrouping }
-        XCTAssertNotNil(state.error)
-        XCTAssertEqual(state.groups.map(\.gid), [5])
-    }
-
-    // MARK: - renameGroup
 
     @MainActor
     func testRenameGroupStoresTheAliasAndOffersItToTheDevices() async {
@@ -359,121 +446,144 @@ final class GroupViewModelTests: XCTestCase {
         XCTAssertEqual(mock.calls.filter { $0.hasPrefix("renameGroup") }, ["renameGroup:1:All"])
     }
 
-    // MARK: - Per-speaker volume
+    // MARK: - Volumes
 
     @MainActor
-    func testLoadMemberVolumesPopulatesEachMember() async {
-        let state = AppState()
-        let mock = MockAudioService()
-        mock.playerVolume = 37
-        let vm = GroupViewModel(service: mock, state: state)
-        let group = SpeakerGroup(gid: 1, name: "Den + Bath", players: [
-            GroupPlayer(name: "Den", pid: 5003, role: .leader),
-            GroupPlayer(name: "Bath", pid: 5004, role: .member)
-        ])
+    func testTheVolumesOfAGroupAreReadFromItsSpeakers() async {
+        let (state, mock, vm) = house()
+        mock.playerVolumes = [1: 37, 2: 12]
 
-        vm.loadMemberVolumes(for: group)
+        vm.loadGroupVolumes()
 
-        await yieldForTask()
-        XCTAssertEqual(state.playerVolumes[5003], 37)
-        XCTAssertEqual(state.playerVolumes[5004], 37)
+        await waitUntil { state.playerVolumes.count == 2 }
+        XCTAssertEqual(state.playerVolumes, [1: 37, 2: 12])
+        XCTAssertEqual(state.outputVolume, 37)
     }
 
     @MainActor
-    func testAMemberVolumeStaysWithinTheVolumeLimit() async {
-        let state = AppState()
-        let mock = MockAudioService()
-        let vm = GroupViewModel(service: mock, state: state)
+    func testASpeakerVolumeStaysWithinTheVolumeLimit() async {
+        let (state, mock, vm) = house()
         state.playback.volumeLimit = 40
 
-        vm.setMemberVolume(pid: 5004, level: 90)
+        vm.setVolume(90, of: 2)
 
-        await waitUntil { mock.calls.contains { $0.hasPrefix("setVolume:5004") } }
-        XCTAssertEqual(mock.calls.filter { $0.hasPrefix("setVolume") }, ["setVolume:5004:40"])
+        await waitUntil { mock.calls.contains { $0.hasPrefix("setVolume") } }
+        XCTAssertEqual(mock.calls, ["setVolume:2:40"])
+        XCTAssertEqual(state.playerVolumes[2], 40)
     }
 
     @MainActor
-    func testTheConnectedSpeakersOwnLimitLeavesAnotherMemberAlone() async {
-        let state = AppState()
-        let mock = MockAudioService()
-        let vm = GroupViewModel(service: mock, state: state)
+    func testTheConnectedSpeakersOwnLimitLeavesAnotherSpeakerAlone() async {
+        let (state, mock, vm) = house()
         state.setMaxVolume(40)
 
-        vm.setMemberVolume(pid: 5004, level: 90)
+        vm.setVolume(90, of: 2)
 
-        await waitUntil { mock.calls.contains { $0.hasPrefix("setVolume:5004") } }
-        XCTAssertEqual(mock.calls.filter { $0.hasPrefix("setVolume") }, ["setVolume:5004:90"])
+        await waitUntil { mock.calls.contains { $0.hasPrefix("setVolume") } }
+        XCTAssertEqual(mock.calls, ["setVolume:2:90"])
     }
 
     @MainActor
-    func testAGroupVolumeStaysWithinTheVolumeLimit() async {
-        let state = AppState()
-        let mock = MockAudioService()
-        let vm = GroupViewModel(service: mock, state: state)
+    func testSlidersMovedTogetherDoNotCancelEachOther() async {
+        let (_, mock, vm) = house()
+
+        vm.setVolume(30, of: 1)
+        vm.setVolume(60, of: 2)
+
+        await waitUntil { mock.calls.count == 2 }
+        XCTAssertEqual(Set(mock.calls), ["setVolume:1:30", "setVolume:2:60"])
+    }
+
+    @MainActor
+    func testAGroupVolumeMovesEachSpeakerByItsShare() async {
+        let (state, mock, vm) = house()
+        state.playerVolumes = [1: 50, 2: 25]
+
+        vm.setVolume(10, of: state.groups[0])
+
+        await waitUntil { mock.calls.count == 2 }
+        XCTAssertEqual(Set(mock.calls), ["setVolume:1:10", "setVolume:2:5"])
+        XCTAssertEqual(state.playerVolumes, [1: 10, 2: 5])
+    }
+
+    /// HEOS itself brings both back at the same volume.
+    @MainActor
+    func testAGroupTakenDownToZeroComesBackAsItWas() {
+        let (state, _, vm) = house()
+        state.playerVolumes = [1: 50, 2: 25]
+
+        vm.setVolume(0, of: state.groups[0])
+        XCTAssertEqual(state.playerVolumes, [1: 0, 2: 0])
+        vm.setVolume(50, of: state.groups[0])
+
+        XCTAssertEqual(state.playerVolumes, [1: 50, 2: 25])
+    }
+
+    @MainActor
+    func testASpeakerMovedOnItsOwnSetsANewBalance() {
+        let (state, _, vm) = house()
+        state.playerVolumes = [1: 50, 2: 25]
+        vm.setVolume(40, of: state.groups[0])
+
+        vm.setVolume(40, of: 2)
+        vm.setVolume(20, of: state.groups[0])
+
+        XCTAssertEqual(state.playerVolumes, [1: 20, 2: 20])
+    }
+
+    @MainActor
+    func testAGroupWhoseSpeakersWereNotReadIsMovedAsAWhole() async {
+        let (state, mock, vm) = house()
         state.playback.volumeLimit = 40
 
-        vm.setGroupVolume(gid: 5003, level: 90)
+        vm.setVolume(90, of: state.groups[0])
 
         await waitUntil { mock.calls.contains { $0.hasPrefix("setGroupVolume") } }
-        XCTAssertEqual(mock.calls.filter { $0.hasPrefix("setGroupVolume") }, ["setGroupVolume:5003:40"])
+        XCTAssertEqual(mock.calls, ["setGroupVolume:1:40"])
+        XCTAssertEqual(state.outputVolume, 40)
     }
 
     @MainActor
-    func testTheConnectedSpeakersOwnLimitLeavesTheGroupVolumeAlone() async {
-        let state = AppState()
-        let mock = MockAudioService()
-        let vm = GroupViewModel(service: mock, state: state)
-        state.setMaxVolume(40)
+    func testAVolumeTheSpeakerRefusesIsReported() async {
+        let (state, mock, vm) = house()
+        mock.setVolumeError = NSError(domain: "test", code: 1)
 
-        vm.setGroupVolume(gid: 5003, level: 90)
+        vm.setVolume(10, of: 2)
 
-        await waitUntil { mock.calls.contains { $0.hasPrefix("setGroupVolume") } }
-        XCTAssertEqual(mock.calls.filter { $0.hasPrefix("setGroupVolume") }, ["setGroupVolume:5003:90"])
+        await waitUntil { state.error != nil }
     }
 
     @MainActor
-    func testSetMemberVolumeCallsServiceWithPid() async {
-        let state = AppState()
-        let mock = MockAudioService()
-        let vm = GroupViewModel(service: mock, state: state)
+    func testAHeldSliderIgnoresWhatTheSpeakerReportsUntilALittleAfter() async {
+        let (state, _, vm) = house()
+        state.playerVolumes = [2: 20]
 
-        vm.setMemberVolume(pid: 5004, level: 25)
+        vm.setAdjustingVolume(of: [2], true)
+        vm.setVolume(30, of: 2)
+        state.setPlayerVolume(pid: 2, level: 21)
+        XCTAssertEqual(state.playerVolumes[2], 30)
+        vm.setAdjustingVolume(of: [2], false)
+        XCTAssertTrue(state.adjustingVolumePIDs.contains(2))
 
-        // Debounced ~100ms; poll rather than fixed sleep.
-        for _ in 0..<100 where !mock.calls.contains("setVolume:5004:25") {
-            try? await Task.sleep(for: .milliseconds(20))
-        }
-        XCTAssertTrue(mock.calls.contains("setVolume:5004:25"))
+        await waitUntil { state.adjustingVolumePIDs.isEmpty }
+        state.setPlayerVolume(pid: 2, level: 21)
+        XCTAssertEqual(state.playerVolumes[2], 21)
     }
 
     @MainActor
-    func testConcurrentMemberVolumesBothSent() async {
-        let state = AppState()
-        let mock = MockAudioService()
-        let vm = GroupViewModel(service: mock, state: state)
+    func testMutingAGroupShowsAtOnceAndGoesBackWhenRefused() async {
+        let (state, mock, vm) = house()
+        mock.toggleGroupMuteError = NSError(domain: "test", code: 1)
 
-        // Two sliders moving at once must not cancel each other's debounce.
-        vm.setMemberVolume(pid: 5003, level: 30)
-        vm.setMemberVolume(pid: 5004, level: 60)
+        vm.toggleMute(of: state.groups[0])
+        XCTAssertTrue(state.isOutputMuted)
 
-        for _ in 0..<100 where !(mock.calls.contains("setVolume:5003:30") && mock.calls.contains("setVolume:5004:60")) {
-            try? await Task.sleep(for: .milliseconds(20))
-        }
-        XCTAssertTrue(mock.calls.contains("setVolume:5003:30"))
-        XCTAssertTrue(mock.calls.contains("setVolume:5004:60"))
+        await waitUntil { state.error != nil }
+        XCTAssertEqual(mock.calls, ["toggleGroupMute:1"])
+        XCTAssertFalse(state.isOutputMuted)
     }
 
-    @MainActor
-    func testSetAdjustingMemberVolumeTogglesState() {
-        let state = AppState()
-        let vm = GroupViewModel(service: MockAudioService(), state: state)
-        vm.setAdjustingMemberVolume(pid: 5004, true)
-        XCTAssertTrue(state.adjustingVolumePIDs.contains(5004))
-        vm.setAdjustingMemberVolume(pid: 5004, false)
-        XCTAssertFalse(state.adjustingVolumePIDs.contains(5004))
-    }
-
-    // MARK: - Changing a group
+    // MARK: - The speakers a group can be made of
 
     @MainActor
     private func studyAndKitchen() -> AppState {
@@ -485,41 +595,6 @@ final class GroupViewModelTests: XCTestCase {
         ])]
         state.multiRoomGroupIDs = [1]
         return state
-    }
-
-    /// ShadowTD: adding the bedroom to study + kitchen dropped the kitchen, as HEOS keeps only what is ticked.
-    @MainActor
-    func testTheLeaderOfAGroupStartsWithItsMembersTicked() {
-        let state = studyAndKitchen()
-        let vm = GroupViewModel(service: MockAudioService(), state: state)
-
-        vm.prepareForm(leaderPID: 1)
-
-        XCTAssertEqual(vm.selectedMemberPIDs, [2])
-        XCTAssertNotNil(vm.existingGroup(ledBy: 1))
-    }
-
-    @MainActor
-    func testASpeakerLeadingNoGroupStartsWithNothingTicked() {
-        let state = studyAndKitchen()
-        let vm = GroupViewModel(service: MockAudioService(), state: state)
-        vm.selectedMemberPIDs = [1]
-
-        vm.prepareForm(leaderPID: 3)
-
-        XCTAssertEqual(vm.selectedMemberPIDs, [])
-        XCTAssertNil(vm.existingGroup(ledBy: 2))
-    }
-
-    @MainActor
-    func testAStereoPairIsNotAGroupToChange() {
-        let state = studyAndKitchen()
-        state.multiRoomGroupIDs = []
-        let vm = GroupViewModel(service: MockAudioService(), state: state)
-
-        vm.prepareForm(leaderPID: 1)
-
-        XCTAssertEqual(vm.selectedMemberPIDs, [])
     }
 
     @MainActor

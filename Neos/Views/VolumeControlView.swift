@@ -5,6 +5,7 @@ struct VolumeControlView: View {
     enum Style {
         case full      // MenuBar: mute button, flexible slider, dB label
         case compact   // Panel: dynamic icon, flexible slider, dB label
+        case card      // Speakers: thicker, in line with the speakers' own sliders under it
         case bottomBar // Main window bottom bar: icon and a short slider
         case bottomBarButton // Narrow bottom bar: icon opening the slider in a popover
     }
@@ -17,7 +18,7 @@ struct VolumeControlView: View {
     @State private var isDragging = false
     @State private var showsPopover = false
 
-    private var effectiveMax: Double { Double(state.maxVolume ?? 100) }
+    private var effectiveMax: Double { Double(state.maxOutputVolume) }
 
     var body: some View {
         Group {
@@ -26,19 +27,21 @@ struct VolumeControlView: View {
                 fullLayout
             case .compact:
                 compactLayout
+            case .card:
+                cardLayout
             case .bottomBar:
                 bottomBarLayout
             case .bottomBarButton:
                 bottomBarButtonLayout
             }
         }
-        .onChange(of: state.volume) { _, newValue in
+        .onChange(of: state.outputVolume) { _, newValue in
             if !isDragging {
                 sliderVolume = Double(newValue)
             }
         }
         .onAppear {
-            sliderVolume = Double(state.volume)
+            sliderVolume = Double(state.outputVolume)
         }
     }
 
@@ -63,6 +66,20 @@ struct VolumeControlView: View {
         }
     }
 
+    // MARK: - Card Layout (Speakers)
+
+    private var cardLayout: some View {
+        HStack(spacing: DS.Spacing.md) {
+            muteButton
+                .frame(width: SpeakerMark.size)
+            HStack(spacing: DS.Spacing.sm) {
+                slider
+                figure
+                    .frame(width: LevelSlider.figureWidth, alignment: .trailing)
+            }
+        }
+    }
+
     // MARK: - Bottom Bar Layout
 
     private var bottomBarLayout: some View {
@@ -78,7 +95,7 @@ struct VolumeControlView: View {
         Button { showsPopover = true } label: {
             Image(systemName: volumeIcon)
                 .font(DS.IconFont.xl)
-                .foregroundStyle(state.isMuted ? .red : DS.Colors.textSecondary)
+                .foregroundStyle(state.isOutputMuted ? .red : DS.Colors.textSecondary)
                 .frame(width: 28, height: 28)
                 .hitTarget(DS.HitTarget.glyph)
         }
@@ -96,13 +113,14 @@ struct VolumeControlView: View {
     // MARK: - Shared Components
 
     @State private var isMuteHovered = false
+    private var isLarge: Bool { style == .bottomBar || style == .card }
 
     private var muteButton: some View {
         Button(action: { viewModel.toggleMute() }) {
             Image(systemName: volumeIcon)
-                .font(style == .bottomBar ? DS.IconFont.xl : DS.IconFont.body)
-                .foregroundStyle(state.isMuted ? .red : isMuteHovered ? .primary : DS.Colors.textSecondary)
-                .frame(width: style == .bottomBar ? 28 : 20, height: style == .bottomBar ? 28 : 20)
+                .font(isLarge ? DS.IconFont.xl : DS.IconFont.body)
+                .foregroundStyle(state.isOutputMuted ? .red : isMuteHovered ? .primary : DS.Colors.textSecondary)
+                .frame(width: isLarge ? 28 : 20, height: isLarge ? 28 : 20)
                 .hitTarget(DS.HitTarget.glyph)
         }
         .buttonStyle(.plain)
@@ -111,7 +129,7 @@ struct VolumeControlView: View {
                 isMuteHovered = hovering
             }
         }
-        .help(state.isMuted ? "Unmute" : "Mute")
+        .help(state.isOutputMuted ? "Unmute" : "Mute")
         .accessibilityIdentifier(AccessibilityID.Player.volumeMute)
     }
 
@@ -122,6 +140,7 @@ struct VolumeControlView: View {
             value: sliderVolume,
             bounds: 0...max(effectiveMax, 1),
             label: "Volume",
+            trackHeight: style == .card ? 6 : 4,
             onEditingChanged: { editing in
                 isDragging = editing
                 viewModel.setAdjustingVolume(editing)
@@ -136,7 +155,7 @@ struct VolumeControlView: View {
 
     /// The HEOS level as the device reports it; a dB figure would only hold for one amp model.
     private var dBLabel: some View {
-        Text(state.isMuted ? "Muted" : "\(Int(sliderVolume))")
+        Text(state.isOutputMuted ? "Muted" : "\(Int(sliderVolume))")
             .typography(.secondary)
             .frame(width: 52, alignment: .trailing)
             .monospacedDigit()
@@ -144,12 +163,16 @@ struct VolumeControlView: View {
 
     /// Room for "100"; the mute icon already says muted, so the level only dims.
     private var levelLabel: some View {
+        figure
+            .fixedSize()
+            .frame(minWidth: 24, alignment: .leading)
+    }
+
+    private var figure: some View {
         Text("\(Int(sliderVolume))")
             .typography(.secondary)
             .monospacedDigit()
-            .opacity(state.isMuted ? 0.4 : 1)
-            .fixedSize()
-            .frame(minWidth: 24, alignment: .leading)
+            .opacity(state.isOutputMuted ? 0.4 : 1)
             .accessibilityHidden(true)
     }
 
@@ -158,7 +181,7 @@ struct VolumeControlView: View {
     private var volumeIcon: String {
         let level = Int(sliderVolume)
         let max = Int(effectiveMax)
-        if state.isMuted || level == 0 {
+        if state.isOutputMuted || level == 0 {
             return "speaker.slash.fill"
         } else if level < max / 3 {
             return "speaker.wave.1.fill"

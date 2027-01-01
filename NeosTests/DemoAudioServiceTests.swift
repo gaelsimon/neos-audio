@@ -399,8 +399,8 @@ struct DemoAudioServiceTests {
 
     // MARK: - Groups
 
-    @Test func aGroupOpensOnTheMeanOfItsSpeakers() {
-        #expect(state.groupVolumes[den] == 42)
+    @Test func aGroupOpensOnItsLoudestSpeaker() {
+        #expect(state.groupVolumes[den] == 55)
     }
 
     @Test func aNewGroupIsNamedAfterItsSpeakers() async throws {
@@ -439,15 +439,11 @@ struct DemoAudioServiceTests {
         #expect(state.groups == DemoDataProvider.groups)
     }
 
-    @Test func aGroupLevelMovesItsSpeakersByAsMuch() async throws {
-        try await service.setGroupVolume(gid: den, level: 52)
-        #expect(state.playerVolumes[den] == 65)
-        #expect(state.playerVolumes[bathroom] == 40)
-    }
-
-    @Test func aGroupLevelIsShownAsSet() async throws {
-        try await service.setGroupVolume(gid: den, level: 52)
-        #expect(state.groupVolumes[den] == 52)
+    @Test func aGroupLevelKeepsTheProportionsGoingDown() async throws {
+        try await service.setGroupVolume(gid: den, level: 11)
+        #expect(state.playerVolumes[den] == 11)
+        #expect(state.playerVolumes[bathroom] == 6)
+        #expect(state.groupVolumes[den] == 11)
     }
 
     @Test func aGroupAtTheTopTakesEverySpeakerToTheTop() async throws {
@@ -457,16 +453,42 @@ struct DemoAudioServiceTests {
         #expect(state.groupVolumes[den] == 100)
     }
 
-    @Test func aSpeakerStoppedAtTheTopLeavesTheRestToTheOthers() async throws {
-        try await service.setGroupVolume(gid: den, level: 90)
-        #expect(state.playerVolumes[den] == 100)
-        #expect(state.playerVolumes[bathroom] == 80)
-        #expect(state.groupVolumes[den] == 90)
+    @Test func aGroupLevelBringsTheSpeakersCloserGoingUp() async throws {
+        try await service.setGroupVolume(gid: den, level: 64)
+        #expect(state.playerVolumes[den] == 64)
+        #expect(state.playerVolumes[bathroom] == 44)
     }
 
-    @Test func aSpeakerLevelMovesTheMeanOfItsGroup() async throws {
-        try await service.setVolume(pid: den, level: 75)
-        #expect(state.groupVolumes[den] == 52)
+    @Test func aSpeakerSetAboveTheOthersTakesTheGroupWithIt() async throws {
+        try await service.setVolume(pid: bathroom, level: 75)
+        #expect(state.groupVolumes[den] == 75)
+    }
+
+    @Test func mutingAGroupMutesItsSpeakers() async throws {
+        state.setSelectedPlayerID(bathroom)
+        try await service.toggleGroupMute(gid: den)
+        #expect(state.groupMutes[den] == true)
+        #expect(state.isMuted)
+    }
+
+    @Test func aGroupIsNotMutedWhileOneOfItsSpeakersPlays() async throws {
+        try await service.toggleMute(pid: bathroom)
+        #expect(state.groupMutes[den] == false)
+    }
+
+    @Test func thePairKeepsItsNameInAGroupAndIsListedAgainAfterIt() async throws {
+        try await service.createGroup(leaderPID: pid, memberPIDs: [pair])
+        #expect(state.groups.last.map(state.displayName(for:)) == "Living Room + Kitchen")
+        #expect(!state.groupablePlayers.contains { $0.pid == DemoDataProvider.kitchenRightPID })
+
+        try await service.ungroup(pid: pid)
+        #expect(state.groups.map(\.gid) == [pair, den])
+    }
+
+    @Test func aSpeakerChosenShowsItsOwnVolume() async throws {
+        state.setSelectedPlayerID(pair)
+        await service.selectPlayer(pid: pair, host: "")
+        #expect(state.volume == 42)
     }
 
     @Test func aGroupMuteToggles() async throws {

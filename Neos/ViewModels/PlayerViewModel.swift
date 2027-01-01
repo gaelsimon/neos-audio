@@ -15,6 +15,7 @@ final class PlayerViewModel {
     private let skipTask = CancellableTaskHandle()
     private let volumeTask = CancellableTaskHandle()
     private let muteTask = CancellableTaskHandle()
+    private let speakerLevels: SpeakerLevels
     private let playModeTask = CancellableTaskHandle()
     private let seekTask = CancellableTaskHandle()
     private let metadataTask = CancellableTaskHandle()
@@ -26,6 +27,7 @@ final class PlayerViewModel {
         self.service = service
         self.state = state
         self.metadataAttemptGaps = metadataAttemptGaps
+        speakerLevels = SpeakerLevels(service: service, state: state)
     }
 
     /// Call once after init to start observing track changes and fetching DIDL-Lite metadata.
@@ -148,10 +150,15 @@ final class PlayerViewModel {
         })
     }
 
+    /// The whole group's when the chosen speaker plays in one.
     func setVolume(_ level: Int) {
         guard let pid = state.selectedPlayerID else { return }
+        if let group = state.outputGroup {
+            speakerLevels.set(level, of: group)
+            return
+        }
         let capped = min(level, state.maxVolume ?? 100)
-        state.playback.volume = capped
+        state.showVolume(capped, of: pid)
         volumeTask.replace(with: Task {
             do {
                 try await service.setVolume(pid: pid, level: capped)
@@ -163,7 +170,7 @@ final class PlayerViewModel {
     }
 
     func stepVolume(by delta: Int) {
-        setVolume(max(0, state.volume + delta))
+        setVolume(max(0, state.outputVolume + delta))
     }
 
     static let volumeButtonStep = 2
@@ -176,6 +183,9 @@ final class PlayerViewModel {
     }
 
     func setAdjustingVolume(_ adjusting: Bool) {
+        if let speakers = state.outputGroup?.players.map(\.pid) {
+            speakerLevels.setAdjusting(speakers, adjusting)
+        }
         if adjusting {
             volumeGraceTask.cancel()
             state.isAdjustingVolume = true
@@ -190,6 +200,10 @@ final class PlayerViewModel {
 
     func toggleMute() {
         guard let pid = state.selectedPlayerID else { return }
+        if let group = state.outputGroup {
+            speakerLevels.toggleMute(of: group)
+            return
+        }
         let wasMuted = state.isMuted
         // Optimistic; the device confirms through player_volume_changed
         state.setMuted(!wasMuted)

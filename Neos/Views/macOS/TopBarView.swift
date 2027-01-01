@@ -139,7 +139,7 @@ struct TopBarView: View {
     }
 
     private var playerName: String {
-        state.selectedPlayerDisplayName ?? "No Player"
+        state.shortPlaybackTargetName ?? "No Player"
     }
 
     private var statusDot: some View {

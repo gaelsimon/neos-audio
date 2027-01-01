@@ -26,6 +26,10 @@ final class GroupNameStoreTests: XCTestCase {
         XCTAssertEqual(GroupNameStore.key(for: group), "3,7")
     }
 
+    func testTheSpeakersAreReadBackFromTheKey() {
+        XCTAssertEqual(GroupNameStore.pids(of: GroupNameStore.key(for: [7, 3])), [3, 7])
+    }
+
     func testLoadIsEmptyWhenNothingWasSaved() {
         XCTAssertEqual(GroupNameStore.load(from: defaults), [:])
     }

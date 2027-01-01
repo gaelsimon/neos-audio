@@ -1568,6 +1568,43 @@ final class AppStateTests: XCTestCase {
         )
     }
 
+    /// The speaker that did not answer used to vanish with the group taken for a pair.
+    @MainActor
+    func testAGroupWhoseChannelsWentUnreadStillShowsItsSpeakers() {
+        FollowerCache.clear()
+        defer { FollowerCache.clear() }
+        let state = makePairState()
+
+        state.setMultiRoomGroups([], unconfirmed: [1])
+
+        XCTAssertEqual(state.multiRoomGroupIDs, [1])
+    }
+
+    @MainActor
+    func testAKnownPairStaysOneSpeakerWhenItsChannelsGoUnread() {
+        FollowerCache.clear()
+        defer { FollowerCache.clear() }
+        let state = makePairState()
+        state.setMultiRoomGroups([])
+
+        state.setMultiRoomGroups([], unconfirmed: [1])
+        state.setMultiRoomGroups([], unconfirmed: [1])
+
+        XCTAssertTrue(state.multiRoomGroupIDs.isEmpty)
+    }
+
+    @MainActor
+    func testOneHalfReadAsPairedIsEnough() {
+        FollowerCache.clear()
+        defer { FollowerCache.clear() }
+        let state = makePairState()
+        state.setPairMemberships([1: PairMembership(groupUUID: "kitchen", role: .leader, channel: "LEFT", name: "Kitchen")])
+
+        state.setMultiRoomGroups([], unconfirmed: [1])
+
+        XCTAssertTrue(state.multiRoomGroupIDs.isEmpty)
+    }
+
     /// Same fallback, reached by serial: a Bonjour result that does carry one must not be
     /// hidden either, or a multi-room speaker vanishes until the channels read cleanly again.
     @MainActor
