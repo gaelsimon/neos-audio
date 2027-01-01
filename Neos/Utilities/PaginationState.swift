@@ -30,7 +30,10 @@ struct PaginationState {
     mutating func recordPage(_ items: [BrowseItem], serverCount: Int?) -> [BrowseItem] {
         let newItems = items.filter { seenIDs.insert($0.id).inserted }
         currentOffset += items.count
-        if let total = serverCount, total > 0 {
+        if items.isEmpty {
+            // Some services announce more items than they serve.
+            totalCount = currentOffset
+        } else if let total = serverCount, total > 0 {
             if totalCount == nil || totalCount == 0 { totalCount = total }
         } else if newItems.isEmpty {
             // Unknown total and this page added nothing new -- empty, or a count=0

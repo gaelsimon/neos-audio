@@ -106,6 +106,17 @@ final class PaginationStateTests: XCTestCase {
     }
 
     @MainActor
+    func testAnEmptyPageEndsAListWhoseCountWasTooHigh() {
+        var pagination = PaginationState(pageSize: 10)
+        let items = (0..<12).map { BrowseItem(name: "Item\($0)", cid: "c\($0)") }
+        _ = pagination.recordInitialPage(items, serverCount: 14)
+
+        _ = pagination.recordPage([], serverCount: 14)
+
+        XCTAssertEqual(pagination.totalCount, 12)
+    }
+
+    @MainActor
     func testEmptyPageCapsTotalCount() {
         var pagination = PaginationState(pageSize: 10)
         let items = (0..<5).map { BrowseItem(name: "Item\($0)", cid: "c\($0)") }

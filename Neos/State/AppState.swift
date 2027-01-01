@@ -458,6 +458,8 @@ final class AppState: StateUpdater {
             if case .seek = ampWait { endAmpWait() }
             playback.nowPlayingOptions = []
             playback.playbackPosition = 0
+            // A station has no length, and its bar must not seek on the last track's.
+            if enrichedMedia.type == .station { playback.playbackDuration = 0 }
             playback.lastProgressUpdate = Date()
             playback.positionBaselineAt = Date()
         }

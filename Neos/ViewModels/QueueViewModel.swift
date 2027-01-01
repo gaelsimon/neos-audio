@@ -96,6 +96,7 @@ final class QueueViewModel {
         let previousQueue = state.queue
         state.playback.queue = []
         Task {
+            defer { isClearing = false }
             do {
                 try await service.clearQueue(pid: pid)
             } catch {
@@ -103,7 +104,6 @@ final class QueueViewModel {
                 state.playback.queue = previousQueue
                 state.setError(.queueFailed(error.localizedDescription))
             }
-            isClearing = false
         }
     }
 }
