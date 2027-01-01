@@ -29,9 +29,9 @@ enum DemoDataProvider {
         }
     }
 
-    /// A group's level is the mean of its speakers'.
+    /// A group is as loud as its loudest speaker.
     static func level(of group: SpeakerGroup, volumes: (Int) -> Int = volume(for:)) -> Int {
-        group.players.map { volumes($0.pid) }.reduce(0, +) / max(group.players.count, 1)
+        group.players.map { volumes($0.pid) }.max() ?? 0
     }
 
     /// The player that should be auto-selected (standalone speaker, lineout == 0).
@@ -53,6 +53,12 @@ enum DemoDataProvider {
 
     /// The groups that are one speaker to the listener, so the app shows them as one.
     static let pairs = Array(groups.prefix(1))
+
+    /// What each half of the pair says of itself.
+    static let pairMemberships: [Int: PairMembership] = [
+        kitchenLeftPID: PairMembership(groupUUID: "demo-kitchen", role: .leader, channel: "LEFT", name: "Kitchen"),
+        kitchenRightPID: PairMembership(groupUUID: "demo-kitchen", role: .follower, channel: "RIGHT", name: "Kitchen")
+    ]
 
     /// Demo players: the receiver, the Office link, the Home 150 pair, and the Kitchen/Den members.
     static let players: [Player] = [
@@ -120,6 +126,7 @@ enum DemoDataProvider {
 
         // Kitchen is a stereo pair (collapses to one row); Den + Bathroom is multi-room (expanded).
         state.setGroups(groups)
+        state.setPairMemberships(pairMemberships)
         state.setMultiRoomGroups(Set(groups.filter { !pairs.contains($0) }.map(\.gid)))
         for group in groups {
             state.setGroupVolume(gid: group.gid, level: level(of: group))

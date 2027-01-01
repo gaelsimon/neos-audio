@@ -189,7 +189,11 @@ enum DS {
         static let speaker = "hifispeaker"
         static let speakerFill = "hifispeaker.fill"
         static let speakerGrouped = "hifispeaker.2"
-        static let groupWith = "link.badge.plus"
+
+        static func speaker(isGrouped: Bool) -> String { isGrouped ? speakerGrouped : speaker }
+
+        static let join = "plus"
+        static let leave = "minus"
         static let more = "ellipsis.circle"
         static let speakerGroup = "hifispeaker.2.fill"
         static let server = "externaldrive.connected.to.line.below"

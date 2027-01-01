@@ -10,6 +10,7 @@ struct AccentSlider: View {
     let value: Double
     var bounds: ClosedRange<Double> = 0...100
     let label: String
+    var trackHeight: CGFloat = 4
     var onEditingChanged: ((Bool) -> Void)?
     let onChange: (Double) -> Void
 
@@ -19,7 +20,6 @@ struct AccentSlider: View {
     /// The value a touch started from.
     @State private var dragStart: Double?
 
-    private static let trackHeight: CGFloat = 4
     private static let knobSize: CGFloat = 14
 
     private var fraction: Double {
@@ -35,11 +35,11 @@ struct AccentSlider: View {
             ZStack(alignment: .leading) {
                 Capsule()
                     .fill(Color.white.opacity(0.15))
-                    .frame(height: Self.trackHeight)
+                    .frame(height: trackHeight)
 
                 Capsule()
                     .fill(fill)
-                    .frame(width: max(0, fraction * width), height: Self.trackHeight)
+                    .frame(width: max(0, fraction * width), height: trackHeight)
 
                 if isHovering || isDragging {
                     Circle()

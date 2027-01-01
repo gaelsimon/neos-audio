@@ -9,7 +9,7 @@ struct VolumeButtonIndicator: View {
     private static let barWidth: CGFloat = 120
 
     private var fraction: Double {
-        min(Double(state.volume) / Double(max(state.maxVolume ?? 100, 1)), 1)
+        min(Double(state.outputVolume) / Double(max(state.maxOutputVolume, 1)), 1)
     }
 
     var body: some View {
@@ -41,7 +41,7 @@ struct VolumeButtonIndicator: View {
                         .fill(DS.Colors.accent)
                         .frame(width: Self.barWidth * fraction, height: 4)
                 }
-            Text("\(state.volume)")
+            Text("\(state.outputVolume)")
                 .typography(.secondary)
                 .monospacedDigit()
                 .frame(minWidth: 24, alignment: .trailing)
@@ -53,6 +53,6 @@ struct VolumeButtonIndicator: View {
         .padding(.top, DS.Spacing.xs)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Volume")
-        .accessibilityValue("\(state.volume)")
+        .accessibilityValue("\(state.outputVolume)")
     }
 }

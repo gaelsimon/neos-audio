@@ -83,6 +83,7 @@ struct PagedStack<Root: View>: View {
             NowPlayingToolbar(
                 state: state, playerVM: container.playerVM,
                 browseVM: rootModel ?? container.browseVM, searchVM: container.searchVM,
+                speakerVM: container.speakerVM, groupVM: container.groupVM,
                 showSpeakers: { showsSpeakers = true }
             )
             .disabled(!state.isConnected)

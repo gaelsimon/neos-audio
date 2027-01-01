@@ -17,6 +17,33 @@ final class ViewModelContainerTests: XCTestCase {
         container.searchVM.activateOverlay()
     }
 
+    // MARK: - Speakers
+
+    @MainActor
+    func testNewGroupsHaveTheirVolumesRead() async {
+        let (container, state) = makeContainer()
+
+        state.setGroups([SpeakerGroup(gid: 1, name: "", players: [GroupPlayer(name: "", pid: 1, role: .leader)])])
+
+        await waitUntil { state.playerVolumes[1] != nil }
+        withExtendedLifetime(container) {}
+    }
+
+    @MainActor
+    func testTheChosenSpeakerLeavingItsGroupChoosesTheLeader() {
+        let (container, state) = makeContainer()
+        state.players = [Player(pid: 1, name: "Den"), Player(pid: 2, name: "Bath")]
+        state.groups = [SpeakerGroup(gid: 1, name: "", players: [
+            GroupPlayer(name: "Den", pid: 1, role: .leader), GroupPlayer(name: "Bath", pid: 2, role: .member)
+        ])]
+        state.multiRoomGroupIDs = [1]
+        state.selectedPlayerID = 2
+
+        container.groupVM.leave(2)
+
+        XCTAssertEqual(state.selectedPlayerID, 1)
+    }
+
     // MARK: - Pages
 
     @MainActor

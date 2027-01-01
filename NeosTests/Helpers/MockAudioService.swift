@@ -30,6 +30,9 @@ final class MockAudioService: AudioService, @unchecked Sendable {
     var getGroupsError: Error?
     var refreshSpeakersError: Error?
     var createGroupError: Error?
+    /// What `groups` becomes once a set_group was sent, whatever the answer to it.
+    var groupsAfterSetGroup: [SpeakerGroup]?
+    var toggleGroupMuteError: Error?
     var ungroupError: Error?
     var removeFromQueueError: Error?
     var playQueueItemError: Error?
@@ -110,12 +113,14 @@ final class MockAudioService: AudioService, @unchecked Sendable {
     }
 
     var playerVolume: Int = 50
+    /// By pid, ahead of `playerVolume`.
+    var playerVolumes: [Int: Int] = [:]
     var getVolumeError: Error?
 
     func getVolume(pid: Int) async throws -> Int {
         calls.append("getVolume:\(pid)")
         if let error = getVolumeError { throw error }
-        return playerVolume
+        return playerVolumes[pid] ?? playerVolume
     }
 
     func setVolume(pid: Int, level: Int) async throws {
@@ -178,11 +183,13 @@ final class MockAudioService: AudioService, @unchecked Sendable {
 
     func createGroup(leaderPID: Int, memberPIDs: [Int]) async throws {
         calls.append("createGroup:\(leaderPID):\(memberPIDs)")
+        groups = groupsAfterSetGroup ?? groups
         if let error = createGroupError { throw error }
     }
 
     func ungroup(pid: Int) async throws {
         calls.append("ungroup:\(pid)")
+        groups = groupsAfterSetGroup ?? groups
         if let error = ungroupError { throw error }
     }
 
@@ -199,6 +206,7 @@ final class MockAudioService: AudioService, @unchecked Sendable {
 
     func toggleGroupMute(gid: Int) async throws {
         calls.append("toggleGroupMute:\(gid)")
+        if let error = toggleGroupMuteError { throw error }
     }
 
     // MARK: - Browse Actions

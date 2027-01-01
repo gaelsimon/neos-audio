@@ -14,7 +14,6 @@ final class DemoAudioService: AudioService, @unchecked Sendable {
     private let trackEnd = CancellableTaskHandle()
     private var volumes: [Int: Int] = [:]
     private var mutedPlayers: Set<Int> = []
-    private var mutedGroups: Set<Int> = []
     private var groups = DemoDataProvider.groups
     private var favorites = DemoDataProvider.favorites
     private var signedInUser: String? = DemoDataProvider.account
@@ -67,15 +66,13 @@ final class DemoAudioService: AudioService, @unchecked Sendable {
         volumes[pid] = level
         publishVolume(of: pid)
         for group in groups where group.players.contains(where: { $0.pid == pid }) {
-            state?.setGroupVolume(gid: group.gid, level: mean(of: group))
+            state?.setGroupVolume(gid: group.gid, level: self.level(of: group))
         }
     }
 
     func toggleMute(pid: Int) async throws {
         mutedPlayers.formSymmetricDifference([pid])
-        if pid == state?.selectedPlayerID {
-            state?.setMuted(mutedPlayers.contains(pid))
-        }
+        publishMutes()
     }
 
     func setPlayMode(pid _: Int, repeat repeatMode: RepeatMode, shuffle: ShuffleMode) async throws {
@@ -127,32 +124,40 @@ final class DemoAudioService: AudioService, @unchecked Sendable {
             name: players.map(\.name).joined(separator: " + "),
             players: players.map { GroupPlayer(name: $0.name, pid: $0.pid, role: $0.pid == leaderPID ? .leader : .member) }
         ))
+        restorePairs()
         publishSpeakers()
     }
 
     func ungroup(pid: Int) async throws {
         groups.removeAll { $0.gid == pid }
+        if !DemoDataProvider.pairs.contains(where: { $0.gid == pid }) { restorePairs() }
         publishSpeakers()
     }
 
-    /// The speakers of a group move with it, by as much.
+    /// A pair that left a group is listed again, as a real one is.
+    private func restorePairs() {
+        let taken = Set(groups.flatMap(\.players).map(\.pid))
+        groups.insert(contentsOf: DemoDataProvider.pairs.filter { $0.players.allSatisfy { !taken.contains($0.pid) } }, at: 0)
+    }
+
+    /// As the amplifier does it: the speakers keep their proportions going down, and close in on 100 going up.
     func setGroupVolume(gid: Int, level: Int) async throws {
         guard let group = groups.first(where: { $0.gid == gid }) else { return }
-        // A speaker stopped at 0 or 100 passes what it could not take to the others, so the group lands on `level`.
-        for _ in 0..<100 {
-            let change = level - mean(of: group)
-            guard change != 0 else { break }
-            for player in group.players {
-                volumes[player.pid] = min(max(volume(of: player.pid) + change, 0), 100)
-            }
-        }
+        let balance = VolumeBalance(levels: Dictionary(uniqueKeysWithValues: group.players.map { ($0.pid, volume(of: $0.pid)) }))
+        volumes.merge(balance.levels(at: level)) { _, new in new }
         group.players.forEach { publishVolume(of: $0.pid) }
-        state?.setGroupVolume(gid: gid, level: mean(of: group))
+        state?.setGroupVolume(gid: gid, level: self.level(of: group))
     }
 
     func toggleGroupMute(gid: Int) async throws {
-        mutedGroups.formSymmetricDifference([gid])
-        state?.setGroupMuted(gid: gid, muted: mutedGroups.contains(gid))
+        guard let group = groups.first(where: { $0.gid == gid }) else { return }
+        let pids = Set(group.players.map(\.pid))
+        if isMuted(group) {
+            mutedPlayers.subtract(pids)
+        } else {
+            mutedPlayers.formUnion(pids)
+        }
+        publishMutes()
     }
 
     // MARK: - Browse Actions
@@ -272,7 +277,9 @@ final class DemoAudioService: AudioService, @unchecked Sendable {
         state?.setReceiverZones(receiverZones)
     }
 
-    func selectPlayer(pid _: Int, host: String) async {
+    func selectPlayer(pid: Int, host: String) async {
+        publishVolume(of: pid)
+        publishMutes()
         let isReceiver = host == DemoDataProvider.connectedDevice.host
         state?.setPowerControlHost(isReceiver ? host : nil)
         state?.setReceiverZones(isReceiver ? receiverZones : nil)
@@ -365,14 +372,26 @@ final class DemoAudioService: AudioService, @unchecked Sendable {
         }
     }
 
+    private func publishMutes() {
+        guard let state else { return }
+        if let pid = state.selectedPlayerID { state.setMuted(mutedPlayers.contains(pid)) }
+        groups.forEach { state.setGroupMuted(gid: $0.gid, muted: isMuted($0)) }
+    }
+
+    /// A group is muted once all of its speakers are.
+    private func isMuted(_ group: SpeakerGroup) -> Bool {
+        group.players.allSatisfy { mutedPlayers.contains($0.pid) }
+    }
+
     private func publishSpeakers() {
         guard let state else { return }
         state.setPlayers(DemoDataProvider.players)
         state.setGroups(groups)
+        state.setPairMemberships(DemoDataProvider.pairMemberships)
         // Only the pair the demo opens with is one; any group made since is multi-room.
         state.setMultiRoomGroups(Set(groups.filter { !DemoDataProvider.pairs.contains($0) }.map(\.gid)))
         for group in groups {
-            state.setGroupVolume(gid: group.gid, level: mean(of: group))
+            state.setGroupVolume(gid: group.gid, level: level(of: group))
         }
     }
 
@@ -380,7 +399,7 @@ final class DemoAudioService: AudioService, @unchecked Sendable {
         volumes[pid] ?? DemoDataProvider.volume(for: pid)
     }
 
-    private func mean(of group: SpeakerGroup) -> Int {
+    private func level(of group: SpeakerGroup) -> Int {
         DemoDataProvider.level(of: group) { volume(of: $0) }
     }
 }

@@ -70,6 +70,10 @@ final class ViewModelContainer {
             speakers?.autoConnectIfCached(device)
         }
 
+        let groups = groupVM
+        state.onGroupsChanged = { [weak groups] in groups?.loadGroupVolumes() }
+        groupVM.onSpeakerChosen = { [weak speakers] in speakers?.selectPlayer($0) }
+
         // Any navigation suspends an open search, not just the few that used to report one.
         let search = searchVM
         let browse = browseVM
