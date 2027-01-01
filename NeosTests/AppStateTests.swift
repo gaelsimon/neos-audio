@@ -758,6 +758,28 @@ final class AppStateTests: XCTestCase {
     // MARK: - Station Row Matching
 
     @MainActor
+    func testAStationDoesNotKeepTheLengthOfTheTrackBefore() {
+        let state = AppState()
+        state.setNowPlaying(NowPlayingMedia(song: "Song", mid: "track"))
+        state.setProgress(position: 16_000, duration: 188_000)
+
+        state.setNowPlaying(NowPlayingMedia(type: .station, song: "FIP", mid: "s15198"))
+
+        XCTAssertEqual(state.playbackDuration, 0)
+    }
+
+    @MainActor
+    func testANewTrackKeepsTheLastLengthUntilItsOwnComes() {
+        let state = AppState()
+        state.setNowPlaying(NowPlayingMedia(song: "Song", mid: "track"))
+        state.setProgress(position: 16_000, duration: 188_000)
+
+        state.setNowPlaying(NowPlayingMedia(song: "Next", mid: "next"))
+
+        XCTAssertEqual(state.playbackDuration, 188_000)
+    }
+
+    @MainActor
     func testStationNamedAfterItsStreamIsHighlighted() {
         let state = AppState()
         state.playback.nowPlaying = NowPlayingMedia(mid: "https://icecast.radiofrance.fr/fip-hifi.aac")

@@ -153,6 +153,7 @@ private struct MiniPlayerContent: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Opens the player")
+        .accessibilityAction { state.isNowPlayingCanvasOpen = true }
         .accessibilityIdentifier(AccessibilityID.Player.songTitle)
     }
 }

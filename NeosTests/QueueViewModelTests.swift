@@ -388,6 +388,23 @@ final class QueueViewModelTests: XCTestCase {
     }
 
     @MainActor
+    func testClearQueueRefusedAfterAnotherSpeakerWasChosenFreesTheButton() async {
+        let state = AppState()
+        let mock = MockAudioService()
+        mock.clearQueueError = NSError(domain: "test", code: 1)
+        let vm = QueueViewModel(service: mock, state: state)
+        state.selectedPlayerID = 42
+        state.setQueue([QueueItem(qid: 1)])
+
+        vm.clearQueue()
+        state.selectedPlayerID = 7
+        await yieldForTask()
+
+        XCTAssertFalse(vm.isClearing)
+        XCTAssertNil(state.error)
+    }
+
+    @MainActor
     func testClearQueueNoPlayerDoesNothing() async {
         let state = AppState()
         let mock = MockAudioService()
