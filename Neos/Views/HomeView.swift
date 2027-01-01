@@ -8,11 +8,6 @@ struct HomeView: View {
     @Environment(\.groupInset) private var groupInset
     @Environment(\.groupSectionStyle) private var groupSectionStyle
 
-    /// Maximum categories the VM may fetch (must match HomeViewModel).
-    private let maxCategoriesPerService = 4
-    /// How many category rows to show per service on the Home dashboard.
-    private let displayedCategoriesPerService = 2
-
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: DS.Spacing.xxl) {
@@ -164,18 +159,10 @@ struct HomeView: View {
         }
     }
 
-    /// Returns category indices that have non-empty content for a given SID,
-    /// capped to `displayedCategoriesPerService`.
     private func activeCategoryIndices(for sid: Int) -> [Int] {
-        (0..<maxCategoriesPerService).filter { index in
-            let key = ServiceCategoryKey(sid: sid, categoryIndex: index)
-            if let items = homeVM.serviceCategories[key], !items.isEmpty {
-                return true
-            }
-            return false
+        (0..<HomeViewModel.categoriesPerService).filter { index in
+            homeVM.serviceCategories[ServiceCategoryKey(sid: sid, categoryIndex: index)]?.isEmpty == false
         }
-        .prefix(displayedCategoriesPerService)
-        .map { $0 }
     }
 
     @ViewBuilder
@@ -226,8 +213,8 @@ struct HomeView: View {
 
         if state.signedInUser == nil && !hasServiceContent && !isLoadingServices {
             SignInPromptView(
-                title: "Sign in to unlock your music",
-                message: "Connect your HEOS account to see your streaming services like Tidal, Qobuz, and more.",
+                title: "Sign in to your HEOS account",
+                message: "Your streaming services, like Tidal or Qobuz, are linked to it. It is the account you use in the HEOS app.",
                 style: .card,
                 onSignIn: { browseVM.navigateToSettings() }
             )

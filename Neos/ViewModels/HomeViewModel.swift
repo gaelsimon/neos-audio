@@ -40,16 +40,16 @@ final class HomeViewModel {
 
     /// Tracks which SIDs have already been loaded to avoid redundant fetches.
     private var loadedSIDs: Set<Int> = []
-    /// Whether personal content (recents + favorites) has been loaded.
-    private var hasLoadedPersonal = false
+    /// When personal content (recents + favorites) was last asked for.
+    private var personalLoadedAt: Date?
     /// Task that observes musicSources changes on AppState.
     private let sourceObservationTask = CancellableTaskHandle()
     private var sourceObservationStarted = false
 
     /// Maximum depth to probe into a service's container hierarchy.
     private let maxProbeDepth = 3
-    /// Maximum number of categories to show per service.
-    private let maxCategoriesPerService = 4
+    /// Shelves shown per service, which is as many as are looked for: the speaker answers one browse at a time.
+    static let categoriesPerService = 2
 
     init(service: any AudioService, state: AppState) {
         self.service = service
@@ -83,8 +83,7 @@ final class HomeViewModel {
 
     /// Manual refresh -- reloads everything regardless of prior state.
     func refresh() {
-        loadRecentlyPlayed()
-        loadFavorites()
+        loadPersonalContent()
         loadedSIDs.removeAll()
         loadAllServiceContent()
     }
@@ -96,14 +95,24 @@ final class HomeViewModel {
         serviceCategories = [:]
         serviceCategoryNames = [:]
         serviceCategoryCIDs = [:]
-        hasLoadedPersonal = true
         refresh()
     }
 
     /// Loads personal content (recents + favorites) exactly once.
     private func loadPersonalContentIfNeeded() {
-        guard !hasLoadedPersonal else { return }
-        hasLoadedPersonal = true
+        guard personalLoadedAt == nil else { return }
+        loadPersonalContent()
+    }
+
+    /// For the menu bar, which opens many times a day and may have no Home page behind it.
+    func loadPersonalContent(olderThan age: TimeInterval, now: Date = .now) {
+        guard state.isConnected else { return }
+        if let personalLoadedAt, now.timeIntervalSince(personalLoadedAt) < age { return }
+        loadPersonalContent(at: now)
+    }
+
+    private func loadPersonalContent(at date: Date = .now) {
+        personalLoadedAt = date
         loadRecentlyPlayed()
         loadFavorites()
     }
@@ -175,6 +184,7 @@ final class HomeViewModel {
                 HomeCacheStore.saveRecents(history.tracks)
             } catch {
                 state.reportNonFatal(source: "HomeViewModel", message: "Failed to load recents: \(error.localizedDescription)")
+                if recentsTracker.isCurrent(requestID), !Task.isCancelled { personalLoadedAt = nil }
             }
             guard recentsTracker.isCurrent(requestID), !Task.isCancelled else { return }
             isLoadingRecents = false
@@ -211,6 +221,7 @@ final class HomeViewModel {
                 }
             } catch {
                 state.reportNonFatal(source: "HomeViewModel", message: "Failed to load favorites: \(error.localizedDescription)")
+                if favoritesTracker.isCurrent(requestID), !Task.isCancelled { personalLoadedAt = nil }
             }
             guard favoritesTracker.isCurrent(requestID), !Task.isCancelled else { return }
             isLoadingFavorites = false
@@ -279,7 +290,7 @@ final class HomeViewModel {
             // so the UI keeps showing cached cards until fresh ones replace them.
             var categoryIndex = 0
             for container in browsableContainers {
-                guard categoryIndex < maxCategoriesPerService else { break }
+                guard categoryIndex < Self.categoriesPerService else { break }
                 guard serviceTracker.isCurrent(requestID), !Task.isCancelled else { return true }
                 guard let cid = container.cid else { continue }
 
@@ -294,13 +305,13 @@ final class HomeViewModel {
             }
 
             // Clean up any leftover cached slots beyond what was discovered
-            for i in categoryIndex..<maxCategoriesPerService {
+            for i in categoryIndex..<Self.categoriesPerService {
                 let key = ServiceCategoryKey(sid: sid, categoryIndex: i)
                 serviceCategories.removeValue(forKey: key)
                 serviceCategoryNames.removeValue(forKey: key)
                 serviceCategoryCIDs.removeValue(forKey: key)
-                HomeCacheStore.clearServiceCategory(sid: sid, categoryIndex: i)
             }
+            HomeCacheStore.clearServiceCategories(for: sid, from: categoryIndex)
             return true
         } catch {
             state.reportNonFatal(source: "HomeViewModel", message: "Failed to load service content: \(error.localizedDescription)")
@@ -318,7 +329,7 @@ final class HomeViewModel {
         depth: Int,
         requestID: Int
     ) async throws -> Bool {
-        guard depth < maxProbeDepth, categoryIndex < maxCategoriesPerService else { return false }
+        guard depth < maxProbeDepth, categoryIndex < Self.categoriesPerService else { return false }
         guard serviceTracker.isCurrent(requestID), !Task.isCancelled else { return false }
 
         do {
@@ -357,7 +368,7 @@ final class HomeViewModel {
             // Probe deeper into each sub-container.
             let subContainers = items.filter { $0.browsable }
             for sub in subContainers {
-                guard categoryIndex < maxCategoriesPerService else { break }
+                guard categoryIndex < Self.categoriesPerService else { break }
                 guard serviceTracker.isCurrent(requestID), !Task.isCancelled else { return false }
                 guard let subCid = sub.cid else { continue }
 
@@ -386,7 +397,7 @@ final class HomeViewModel {
     /// Clears in-memory and persisted category data for a given SID.
     /// Called before writing fresh discovery results to prevent stale cross-contamination.
     private func clearServiceData(for sid: Int) {
-        for i in 0..<maxCategoriesPerService {
+        for i in 0..<Self.categoriesPerService {
             let key = ServiceCategoryKey(sid: sid, categoryIndex: i)
             serviceCategories.removeValue(forKey: key)
             serviceCategoryNames.removeValue(forKey: key)
@@ -409,7 +420,7 @@ final class HomeViewModel {
 
     /// Restore cached service categories for a given SID.
     private func restoreCachedServiceContent(for sid: Int) {
-        for i in 0..<maxCategoriesPerService {
+        for i in 0..<Self.categoriesPerService {
             let key = ServiceCategoryKey(sid: sid, categoryIndex: i)
             guard serviceCategories[key] == nil else { continue }
             if let cached = HomeCacheStore.loadServiceCategory(sid: sid, categoryIndex: i) {

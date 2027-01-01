@@ -55,6 +55,8 @@ final class PlaybackState {
     var rawStream = RawStreamReading()
     /// A radio was asked for here and the speaker has not reported playing since.
     var awaitsRadioStart = false
+    /// Counts the times music was started from here.
+    private(set) var musicStarts = 0
     var volume: Int = 0
     /// The limit set in Settings.
     var volumeLimit: Int?
@@ -111,6 +113,10 @@ final class PlaybackState {
     }
 
     // MARK: - Reset
+
+    func noteMusicStarted() {
+        musicStarts &+= 1
+    }
 
     func reset() {
         playState = .stop

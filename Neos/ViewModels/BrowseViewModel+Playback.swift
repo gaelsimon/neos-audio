@@ -18,6 +18,7 @@ extension BrowseViewModel {
             do {
                 try await service.addToQueue(pid: pid, sid: sid, cid: cid, mid: nil, criteria: .replaceAndPlay)
                 state.noteQueueEdit()
+                state.playback.noteMusicStarted()
                 state.showToast("Playing all", icon: DS.Icons.playing, style: .success)
             } catch {
                 state.showToast(error.localizedDescription, icon: DS.Icons.warning, style: .error)
@@ -39,6 +40,7 @@ extension BrowseViewModel {
                 state.playback.shuffleMode = .on
                 try await service.addToQueue(pid: pid, sid: sid, cid: cid, mid: nil, criteria: .replaceAndPlay)
                 state.noteQueueEdit()
+                state.playback.noteMusicStarted()
                 state.showToast("Shuffling all", icon: DS.Icons.shuffle, style: .success)
             } catch {
                 state.showToast(error.localizedDescription, icon: DS.Icons.warning, style: .error)

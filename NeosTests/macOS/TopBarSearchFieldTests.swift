@@ -71,9 +71,13 @@ final class TopBarSearchFieldTests: XCTestCase {
         let field = try focusedField()
         let host = try XCTUnwrap(window?.contentView)
 
-        let hit = host.hitTest(field.convert(try buttonCentres(of: field).clear, to: host.superview))
+        let editor = try XCTUnwrap(field.currentEditor())
 
-        XCTAssertTrue(hit === field, "hit \(String(describing: hit))")
+        let hit = try XCTUnwrap(host.hitTest(field.convert(try buttonCentres(of: field).clear, to: host.superview)))
+
+        // The field draws the button itself, or holds it as a view of its own, depending on the system.
+        let reachesTheButton = hit === field || (hit.isDescendant(of: field) && !editor.isDescendant(of: hit))
+        XCTAssertTrue(reachesTheButton, "hit \(hit)")
     }
 
     func testTheEditorStaysOffTheClearButtonAfterTheTextIsReplaced() throws {

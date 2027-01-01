@@ -24,8 +24,17 @@ struct DiscoveryView: View {
                         noDevicesState
                     }
 
-                    if !speakerVM.isLocalNetworkDenied {
-                        manualConnect
+                    VStack(spacing: DS.Spacing.sm) {
+                        if !speakerVM.isLocalNetworkDenied {
+                            manualConnect
+                        }
+                        if state.visibleDiscoveredDevices.isEmpty, !state.isDiscovering {
+                            TextActionButton(
+                                title: "Copy Diagnostics", accessibilityID: AccessibilityID.Discovery.copyDiagnosticsButton
+                            ) {
+                                speakerVM.copyDiagnostics()
+                            }
+                        }
                     }
                 }
                 .frame(maxWidth: 500)

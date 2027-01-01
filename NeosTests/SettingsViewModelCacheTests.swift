@@ -49,18 +49,33 @@ final class SettingsViewModelCacheTests: XCTestCase {
         XCTAssertEqual(imageClears, 1)
     }
 
-    func testCopiedDiagnosticsHaveOneLinePerEvent() {
+    func testCopiedDiagnosticsEndWithOneLinePerEvent() {
         let state = AppState()
         state.diagnostics = [event("Connected"), event("Pair found")]
 
         makeViewModel(state: state).copyDiagnostics()
 
-        XCTAssertEqual(copied.first?.split(separator: "\n").count, 2)
+        let lines = copied.first?.components(separatedBy: "\n") ?? []
+        XCTAssertTrue(lines.dropLast().last?.hasSuffix("[HEOS] Connected") == true, "\(lines)")
+        XCTAssertTrue(lines.last?.hasSuffix("[HEOS] Pair found") == true, "\(lines)")
     }
 
-    func testCopyingWithoutDiagnosticsSaysThereAreNone() {
+    func testCopyingWithoutDiagnosticsStillSaysWhereTheConnectionStands() {
         makeViewModel(state: AppState()).copyDiagnostics()
 
-        XCTAssertEqual(copied, ["No diagnostic events"])
+        let lines = copied.first?.components(separatedBy: "\n") ?? []
+        XCTAssertTrue(lines.contains("Connection: disconnected"), "\(lines)")
+        XCTAssertEqual(lines.last, "No diagnostic events")
+    }
+
+    func testCopiedDiagnosticsSayWhenTheLocalNetworkIsRefused() {
+        let viewModel = SettingsViewModel(
+            state: AppState(), imageCacheBytes: { 0 }, clearImageCache: {},
+            copyText: { self.copied.append($0) }, isLocalNetworkDenied: { true }
+        )
+
+        viewModel.copyDiagnostics()
+
+        XCTAssertTrue(copied.first?.contains("Local network access: denied") == true)
     }
 }

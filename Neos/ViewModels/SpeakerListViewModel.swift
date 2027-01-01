@@ -16,14 +16,25 @@ final class SpeakerListViewModel {
     private let zoneVolumeTask = CancellableTaskHandle()
     private let discoveryTracker = RequestTracker()
     private let localNetwork: LocalNetworkAccess?
+    private let copyText: @MainActor (String) -> Void
 
     var isLocalNetworkDenied: Bool { localNetwork?.isDenied ?? false }
 
-    init(service: any AudioService, state: AppState, localNetwork: LocalNetworkAccess? = nil) {
+    init(
+        service: any AudioService, state: AppState, localNetwork: LocalNetworkAccess? = nil,
+        copyText: @escaping @MainActor (String) -> Void = { Clipboard.copy($0) }
+    ) {
         self.service = service
         self.state = state
         self.localNetwork = localNetwork
+        self.copyText = copyText
         localNetwork?.onAllowedAgain = { [weak self] in self?.discover() }
+    }
+
+    /// For the screen that finds no speaker, where Settings cannot be opened.
+    func copyDiagnostics() {
+        copyText(DiagnosticsReport(state: state, isLocalNetworkDenied: isLocalNetworkDenied).text)
+        state.showToast("Diagnostics copied to clipboard", icon: DS.Icons.clipboard)
     }
 
     /// Back in the app, perhaps from the system's settings where the permission was just given.
@@ -53,6 +64,7 @@ final class SpeakerListViewModel {
             } catch {
                 guard discoveryTracker.isCurrent(requestID), !Task.isCancelled else { return }
                 state.discoveryError = "Discovery failed: \(error.localizedDescription)"
+                state.reportNonFatal(source: "discovery", message: error.localizedDescription)
             }
             guard discoveryTracker.isCurrent(requestID), !Task.isCancelled else { return }
             state.isDiscovering = false
@@ -93,6 +105,7 @@ final class SpeakerListViewModel {
             } catch {
                 guard !Task.isCancelled else { return }
                 state.connectedDevice = nil
+                state.reportNonFatal(source: "connect", message: error.localizedDescription)
                 if reportsFailure {
                     state.setError(.connectionFailed("Failed to connect: \(error.localizedDescription)"))
                 }
@@ -125,6 +138,8 @@ final class SpeakerListViewModel {
                     if attempt < retryDelays.count {
                         try? await Task.sleep(for: retryDelays[attempt])
                         guard !Task.isCancelled else { return }
+                    } else {
+                        state.reportNonFatal(source: "connect", message: "Remembered speaker: \(error.localizedDescription)")
                     }
                 }
             }
@@ -158,6 +173,7 @@ final class SpeakerListViewModel {
             } catch {
                 guard !Task.isCancelled else { return }
                 state.connectedDevice = nil
+                state.reportNonFatal(source: "connect", message: "By address: \(error.localizedDescription)")
                 state.setError(.connectionFailed("Failed to connect to \(trimmed): \(error.localizedDescription)"))
                 state.setConnectionState(.disconnected)
             }

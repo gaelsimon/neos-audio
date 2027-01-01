@@ -27,6 +27,7 @@
     <h2>Neos doesn't find my speaker</h2>
     <p>Your Mac and speaker need to be on the same network. If you denied Neos access to your local network, you can enable it in System Settings › Privacy &amp; Security › Local Network.</p>
     <p>If the speaker is in standby, check that network standby is enabled. On Denon devices, look for <em>Network Control</em> and set it to <em>Always On</em>.</p>
+    <p>If it still doesn't show up, click <em>Copy Diagnostics</em> on that screen and include the result in your issue.</p>
 
     <h2>Spotify isn't listed</h2>
     <p>Spotify playback on HEOS uses Spotify Connect. Open Spotify and select your speaker from the list of available devices. Neos can't start Spotify playback directly, and the HEOS app has the same limit.</p>
@@ -36,7 +37,7 @@
     <p>Some services only exist in certain countries.</p>
 
     <h2>Album covers are missing on my music server</h2>
-    <p>When browsing albums on a music server, HEOS sends Neos the track covers but not the album covers. The cover appears when you open the album. Neos can't fix this: the speaker never sends the album cover.</p>
+    <p>HEOS sends Neos the track covers of a music server but not its album covers, so Neos asks the server for them. Some servers, Synology Media Server among them, have no cover to give for an album. There the cover appears when you open the album.</p>
 
     <h2>Search is slow or doesn't find anything on a local server</h2>
     <p>Some music servers don't support search, and HEOS doesn't tell Neos which ones. You can disable Search for that server in Settings › Local Music Servers so Neos skips it.</p>

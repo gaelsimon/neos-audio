@@ -88,6 +88,7 @@ enum AccessibilityID {
         static let historyOverlay = "search.historyOverlay"
         static let clearHistoryButton = "search.clearHistoryButton"
         static func serviceHeader(_ sid: Int) -> String { "search.serviceHeader.\(sid)" }
+        static let retryButton = "search.retryButton"
     }
 
     // MARK: - Settings
@@ -152,6 +153,7 @@ enum AccessibilityID {
         static let progressIndicator = "discovery.progressIndicator"
         static let localNetworkDenied = "discovery.localNetworkDenied"
         static let openSettingsButton = "discovery.openSettingsButton"
+        static let copyDiagnosticsButton = "discovery.copyDiagnosticsButton"
 
         static func deviceCard(_ host: String) -> String {
             "discovery.deviceCard.\(host)"
@@ -204,6 +206,14 @@ enum AccessibilityID {
         static let artistName = "nowPlayingCanvas.artistName"
         static let albumName = "nowPlayingCanvas.albumName"
         static let qualityBadge = "nowPlayingCanvas.qualityBadge"
+    }
+
+    // MARK: - Menu Bar
+
+    enum MenuBar {
+        static let favorites = "menuBar.favorites"
+        static let history = "menuBar.history"
+        static let openWindowButton = "menuBar.openWindowButton"
     }
 
     // MARK: - Now Playing Banner

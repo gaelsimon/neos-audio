@@ -217,6 +217,45 @@ final class SpeakerListViewModelTests: XCTestCase {
         XCTAssertEqual(state.connectionState, .disconnected)
     }
 
+    @MainActor
+    func testAFailedConnectionIsKeptForTheDiagnostics() async {
+        let state = AppState()
+        let mock = MockAudioService()
+        mock.connectError = NSError(domain: "test", code: 1, userInfo: [NSLocalizedDescriptionKey: "Refused"])
+        let vm = SpeakerListViewModel(service: mock, state: state)
+
+        vm.connectToDevice(DiscoveredDevice(host: "192.168.1.10"))
+        await waitUntil { state.connectionState == .disconnected }
+
+        XCTAssertEqual(state.diagnostics.map(\.source), ["connect"])
+        XCTAssertEqual(state.diagnostics.first?.message, "Refused")
+    }
+
+    @MainActor
+    func testAFailedScanIsKeptForTheDiagnostics() async {
+        let state = AppState()
+        let mock = MockAudioService()
+        mock.discoverError = NSError(domain: "test", code: 1, userInfo: [NSLocalizedDescriptionKey: "No route"])
+        let vm = SpeakerListViewModel(service: mock, state: state)
+
+        vm.discover()
+        await waitUntil { !state.isDiscovering }
+
+        XCTAssertEqual(state.diagnostics.map(\.source), ["discovery"])
+    }
+
+    @MainActor
+    func testDiagnosticsCanBeCopiedWithNoSpeakerFound() {
+        let state = AppState()
+        var copied: [String] = []
+        let vm = SpeakerListViewModel(service: MockAudioService(), state: state, copyText: { copied.append($0) })
+
+        vm.copyDiagnostics()
+
+        XCTAssertTrue(copied.first?.contains("Speakers found: 0") == true)
+        XCTAssertEqual(state.toast?.text, "Diagnostics copied to clipboard")
+    }
+
     // MARK: - connectManual
 
     @MainActor

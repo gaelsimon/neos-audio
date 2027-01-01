@@ -33,6 +33,9 @@ final class SearchViewModel {
     private(set) var pendingKeys: Set<ServiceCriteriaKey> = []
     /// Services whose every category answered the current query; the others may still show an earlier query's results.
     private var answeredSIDs: Set<Int> = []
+    /// Categories whose search for the current query failed, and what the last failure said.
+    private(set) var failedKeys: Set<ServiceCriteriaKey> = []
+    private(set) var failureMessage: String?
     /// Lifecycle phase of the search overlay
     var overlayPhase: SearchOverlayPhase = .inactive
     /// Categories expanded via "More" -- shows all fetched items instead of preview
@@ -279,6 +282,7 @@ final class SearchViewModel {
             isSearching = false
             serviceResults = [:]
             answeredSIDs = []
+            failedKeys = []
             pendingKeys = []
             loadingServiceSIDs = []
             expandedCategories = []
@@ -306,6 +310,7 @@ final class SearchViewModel {
         isSearching = false
         serviceResults = [:]
         answeredSIDs = []
+        failedKeys = []
         pendingKeys = []
         loadingServiceSIDs = []
         expandedCategories = []
@@ -324,6 +329,7 @@ final class SearchViewModel {
         isSearching = true
         if !reusingCache {
             answeredSIDs = []
+            failedKeys = []
         }
         // Keep old serviceResults as the placeholder layout template; don't clear.
         expandedCategories = []
@@ -362,6 +368,10 @@ final class SearchViewModel {
         loadingServiceSIDs = []
         pendingKeys = []
         isSearching = false
+        if !failedKeys.isEmpty {
+            let message = "\(failedKeys.count) of \(keys.count) categories failed: \(failureMessage ?? "")"
+            state.reportNonFatal(source: "search", message: message)
+        }
     }
 
     /// Local servers first: they answer at once, and the speaker takes only so many searches together.
@@ -377,19 +387,23 @@ final class SearchViewModel {
     private func runSearches(_ keys: [ServiceCriteriaKey], query: String, requestID: Int) async {
         let service = service
         let range = 0...(previewCount - 1)
-        await withTaskGroup(of: (ServiceCriteriaKey, [BrowseItem]?).self) { group in
+        await withTaskGroup(of: (ServiceCriteriaKey, Result<[BrowseItem], Error>).self) { group in
             for key in keys {
                 group.addTask {
-                    let result = try? await service.search(sid: key.sid, query: query, scid: key.scid, range: range)
-                    return (key, result?.items)
+                    do {
+                        let result = try await service.search(sid: key.sid, query: query, scid: key.scid, range: range)
+                        return (key, .success(result.items))
+                    } catch {
+                        return (key, .failure(error))
+                    }
                 }
             }
-            for await (key, items) in group {
+            for await (key, answer) in group {
                 guard isCurrent(requestID) else {
                     group.cancelAll()
                     return
                 }
-                record(items, for: key)
+                record(answer, for: key)
             }
         }
     }
@@ -400,11 +414,15 @@ final class SearchViewModel {
     }
 
     /// A failed category is left out until the next search asks it again.
-    private func record(_ items: [BrowseItem]?, for key: ServiceCriteriaKey) {
-        if let items {
+    private func record(_ answer: Result<[BrowseItem], Error>, for key: ServiceCriteriaKey) {
+        switch answer {
+        case .success(let items):
             serviceResults[key] = items
-        } else {
+            failedKeys.remove(key)
+        case .failure(let error):
             serviceResults.removeValue(forKey: key)
+            failedKeys.insert(key)
+            failureMessage = error.localizedDescription
         }
         pendingKeys.remove(key)
         guard !pendingKeys.contains(where: { $0.sid == key.sid }) else { return }

@@ -43,6 +43,7 @@ enum PlaybackRouter {
             throw error
         }
         if item.type == .station { state.playback.awaitsRadioStart = true }
+        state.playback.noteMusicStarted()
         state.showToast("Now playing", icon: DS.Icons.playing, style: .success)
     }
 
