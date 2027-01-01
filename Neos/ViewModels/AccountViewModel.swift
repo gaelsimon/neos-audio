@@ -113,7 +113,9 @@ final class AccountViewModel {
             guard operationTracker.isCurrent(requestID), !Task.isCancelled else { return }
             isSigningIn = false
             // The speaker drops its session on a failed sign-in: show what it now reports.
-            state.setSignedInUser(try? await service.checkAccount())
+            let reported = try? await service.checkAccount()
+            guard operationTracker.isCurrent(requestID), !Task.isCancelled else { return }
+            state.setSignedInUser(reported)
             await refreshSources(untilAvailable: false, requestID: requestID)
         })
     }

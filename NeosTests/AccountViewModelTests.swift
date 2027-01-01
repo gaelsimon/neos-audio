@@ -329,6 +329,30 @@ final class AccountViewModelTests: XCTestCase {
         XCTAssertEqual(mock.calls.filter { $0.hasPrefix("signIn") }.count, 2)
     }
 
+    @MainActor
+    func testAnAccountAnswerAskedBeforeASignInDoesNotUndoIt() async {
+        let state = AppState()
+        let mock = MockAudioService()
+        mock.signInError = URLError(.notConnectedToInternet)
+        let vm = AccountViewModel(service: mock, state: state)
+        vm.username = "user"
+        vm.password = "pass"
+        var answered = false
+        mock.beforeCheckAccountAnswers = {
+            await waitUntil { state.signedInUser != nil }
+            answered = true
+        }
+        vm.signIn()
+        await waitUntil { mock.calls.contains("checkAccount") }
+        mock.signInError = nil
+
+        vm.signIn()
+        await waitUntil { answered }
+        for _ in 0..<20 { await Task.yield() }
+
+        XCTAssertEqual(state.signedInUser, "user")
+    }
+
     // MARK: - restoreSession
 
     @MainActor

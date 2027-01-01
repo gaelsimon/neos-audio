@@ -328,9 +328,12 @@ final class MockAudioService: AudioService, @unchecked Sendable {
     }
 
     var checkAccountError: Error?
+    /// The answer to `checkAccount` waits for it.
+    var beforeCheckAccountAnswers: (() async -> Void)?
 
     func checkAccount() async throws -> String? {
         calls.append("checkAccount")
+        await beforeCheckAccountAnswers?()
         if let error = checkAccountError { throw error }
         return accountUser
     }
